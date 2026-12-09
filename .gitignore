@@ -1,0 +1,53 @@
+# =============================================================================
+# .gitignore - Proyecto final Estadística Avanzada (ESCOM-IPN)
+# =============================================================================
+
+# --- Sesión de R y RStudio ---------------------------------------------------
+.Rhistory
+.RData
+.Rdata
+.Ruserdata
+.Rapp.history
+.Rproj.user/
+*.Rproj.user
+.httr-oauth
+.Renviron
+
+# --- Productos intermedios de knitr / rmarkdown -------------------------------
+*.knit.md
+*.utf8.md
+reports/*_cache/
+reports/*_files/
+reports/*.tex
+reports/*.log
+reports/*.aux
+reports/*.toc
+reports/*.lof
+reports/*.lot
+reports/*.out
+
+# --- Datos derivados (se regeneran con R/01_ingesta_y_justificacion.R) --------
+data/processed/*
+!data/processed/.gitkeep
+
+# --- Modelos serializados (binarios pesados; se regeneran con los scripts) ----
+outputs/models/*
+!outputs/models/.gitkeep
+
+# NOTA: se versionan a propósito
+#   - data/raw/SeoulBikeData.csv  (licencia CC BY 4.0, ~600 KB) para que el
+#     profesor pueda reproducir todo sin descargar nada;
+#   - outputs/tables/*.csv, outputs/figures/*.png y el reporte PDF, para que
+#     los resultados sean revisables directamente en el repositorio.
+# Si prefieres NO versionar el dataset crudo, descomenta las dos líneas:
+# data/raw/*
+# !data/raw/.gitkeep
+
+# --- Sistema operativo y editores ----------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
+~$*
+.vscode/
+.idea/

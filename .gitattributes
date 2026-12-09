@@ -1,0 +1,13 @@
+# Normaliza finales de línea (evita advertencias CRLF/LF en Windows)
+* text=auto
+*.R    text eol=lf
+*.Rmd  text eol=lf
+*.md   text eol=lf
+*.csv  text eol=lf
+*.ps1  text eol=crlf
+*.png  binary
+*.rds  binary
+*.html binary
+*.pdf  binary
+# El CSV crudo se conserva byte a byte (codificación latin1 original)
+data/raw/*.csv -text
