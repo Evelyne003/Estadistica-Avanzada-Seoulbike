@@ -1,0 +1,6 @@
+modelo,cv_rmse,cv_se,n_parametros,AIC,RMSE_prueba_sqrt,RMSE_prueba_original,R2_prueba_original
+Lineal (temp lineal + hora factor),5.90939,0.0649137,36,37852.7,5.79192,328.878,0.726193
+Polinomio grado 3 + hora factor,5.60145,0.0796738,38,37224.1,5.48118,296.918,0.776824
+"bs(temp, 3) + hora factor",5.60145,0.0796738,38,37224.1,5.48118,296.918,0.776824
+"ns(temp, 3) + hora factor",5.61124,0.080025,38,37242.2,5.48721,297.712,0.775629
+"ns(temp, 3) + ns(hora, 9)",5.68146,0.0827873,24,37407.9,5.55292,304.86,0.764726

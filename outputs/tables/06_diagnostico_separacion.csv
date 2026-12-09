@@ -1,0 +1,33 @@
+variable,nivel,n,eventos,tasa_evento,separacion
+estacion,Autumn,1356,358,0.264012,no
+estacion,Spring,1512,323,0.213624,no
+estacion,Summer,1546,517,0.334411,no
+estacion,Winter,1512,0,0,SI
+nieve_ind,con nieve,320,1,0.003125,no
+nieve_ind,sin nieve,5606,1197,0.213521,no
+lluvia_ind,con lluvia,360,4,0.0111111,no
+lluvia_ind,sin lluvia,5566,1194,0.214517,no
+hora_f,0,243,3,0.0123457,no
+hora_f,1,243,0,0,SI
+hora_f,10,254,1,0.00393701,no
+hora_f,11,239,4,0.0167364,no
+hora_f,12,247,29,0.117409,no
+hora_f,13,238,27,0.113445,no
+hora_f,14,245,39,0.159184,no
+hora_f,15,231,61,0.264069,no
+hora_f,16,263,103,0.391635,no
+hora_f,17,251,117,0.466135,no
+hora_f,18,246,152,0.617886,no
+hora_f,19,252,136,0.539683,no
+hora_f,2,257,1,0.00389105,no
+hora_f,20,247,122,0.493927,no
+hora_f,21,241,110,0.456432,no
+hora_f,22,228,92,0.403509,no
+hora_f,23,265,43,0.162264,no
+hora_f,3,230,0,0,SI
+hora_f,4,253,0,0,SI
+hora_f,5,247,0,0,SI
+hora_f,6,249,0,0,SI
+hora_f,7,252,42,0.166667,no
+hora_f,8,255,99,0.388235,no
+hora_f,9,250,17,0.068,no

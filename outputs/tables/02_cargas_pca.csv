@@ -1,0 +1,17 @@
+pca,variable,PC1,PC2,PC3
+PCA1 (covarianza),Temperature,5.57981e-4,-0.425964,-0.608633
+PCA1 (covarianza),Humidity,-0.0184622,-0.694284,0.693045
+PCA1 (covarianza),Wind_speed,3.06617e-4,0.0116413,-0.0129282
+PCA1 (covarianza),Visibility,0.999821,-0.0148955,0.011626
+PCA1 (covarianza),Dew_point_temperature,-0.00397673,-0.579714,-0.383789
+PCA1 (covarianza),Solar_Radiation,2.1846e-4,0.00524035,-0.0394995
+PCA1 (covarianza),Rainfall,-3.14937e-4,-0.00823363,0.00681222
+PCA1 (covarianza),Snowfall,-8.95721e-5,0.001923,0.00723054
+PCA2 (correlación),Temperature,0.39197,0.539073,0.0154607
+PCA2 (correlación),Humidity,0.532504,-0.272322,-0.0436593
+PCA2 (correlación),Wind_speed,-0.286126,0.24792,-0.523587
+PCA2 (correlación),Visibility,-0.341907,0.290457,0.327645
+PCA2 (correlación),Dew_point_temperature,0.546584,0.34736,0.0210847
+PCA2 (correlación),Solar_Radiation,-0.147034,0.52636,-0.347854
+PCA2 (correlación),Rainfall,0.205594,-0.0936042,-0.495548
+PCA2 (correlación),Snowfall,-0.0372723,-0.287986,-0.499345

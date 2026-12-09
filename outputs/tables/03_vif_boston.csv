@@ -1,0 +1,14 @@
+variable,VIF
+tax,9.00855
+rad,7.4845
+nox,4.39372
+indus,3.9916
+dis,3.95594
+age,3.10083
+lstat,2.94149
+zn,2.29876
+rm,1.93374
+ptratio,1.79908
+crim,1.79219
+black,1.34852
+chas,1.074

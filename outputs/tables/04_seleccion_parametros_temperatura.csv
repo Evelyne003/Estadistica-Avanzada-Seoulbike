@@ -1,0 +1,4 @@
+familia,parametro,valor_min_cv,valor_1se,cv_rmse_1se
+Polinomio,grado,8,3,9.41983
+B-spline cúbico (bs),df,8,3,9.41983
+Spline natural (ns),df,6,3,9.43096

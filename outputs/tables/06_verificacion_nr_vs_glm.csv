@@ -1,0 +1,3 @@
+modelo,iteraciones_NR,iteraciones_glm_IRLS,logLik_NR,logLik_glm,max_dif_coeficientes,max_dif_errores_estandar,norma_gradiente_final
+Logística,11,10,-1597.771593,-1597.771593,1.065814104e-13,5.682154747e-10,1.288219997e-11
+Poisson,8,6,-345486.9056,-345486.9056,1.110223025e-13,1.36061701e-9,7.226014473e-8

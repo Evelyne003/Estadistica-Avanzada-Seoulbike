@@ -1,0 +1,5 @@
+modelo,n_parametros,R2_ajustado_entrena,RMSE_prueba,MAE_prueba,R2_prueba,pred_negativas_prueba
+Simple (Temperature),2,0.316716,519.807,388.034,0.315997,31
+Múltiple MCO,36,0.67676,362.438,274.357,0.667462,214
+Múltiple WLS,36,0.717726,372.014,272.358,0.649659,149
+Múltiple MCO en sqrt(y) (retransformado),36,0.756444,328.878,225.983,0.726193,0

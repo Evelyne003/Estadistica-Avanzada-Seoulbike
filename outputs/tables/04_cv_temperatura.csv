@@ -1,0 +1,49 @@
+modelo,cv_rmse,cv_se,parametro,familia
+poly grado 1,9.53509,0.10081,1,Polinomio
+poly grado 2,9.51772,0.0949496,2,Polinomio
+poly grado 3,9.41983,0.0967361,3,Polinomio
+poly grado 4,9.41713,0.0972665,4,Polinomio
+poly grado 5,9.41846,0.0969476,5,Polinomio
+poly grado 6,9.4124,0.096491,6,Polinomio
+poly grado 7,9.41329,0.0967163,7,Polinomio
+poly grado 8,9.40909,0.0965536,8,Polinomio
+poly grado 9,9.41042,0.0967706,9,Polinomio
+poly grado 10,9.40931,0.0966484,10,Polinomio
+bs df 3,9.41983,0.0967361,3,B-spline cúbico (bs)
+bs df 4,9.4183,0.0971035,4,B-spline cúbico (bs)
+bs df 5,9.41744,0.0966681,5,B-spline cúbico (bs)
+bs df 6,9.40978,0.0959629,6,B-spline cúbico (bs)
+bs df 7,9.40996,0.0965581,7,B-spline cúbico (bs)
+bs df 8,9.40861,0.0964983,8,B-spline cúbico (bs)
+bs df 9,9.40967,0.0971052,9,B-spline cúbico (bs)
+bs df 10,9.41154,0.0970377,10,B-spline cúbico (bs)
+bs df 11,9.41201,0.0974267,11,B-spline cúbico (bs)
+bs df 12,9.41083,0.0974758,12,B-spline cúbico (bs)
+bs df 13,9.41091,0.0979989,13,B-spline cúbico (bs)
+bs df 14,9.41106,0.098313,14,B-spline cúbico (bs)
+bs df 15,9.41021,0.0982893,15,B-spline cúbico (bs)
+bs df 16,9.4112,0.0991269,16,B-spline cúbico (bs)
+bs df 17,9.41396,0.0982683,17,B-spline cúbico (bs)
+bs df 18,9.41366,0.098886,18,B-spline cúbico (bs)
+bs df 19,9.41714,0.0990037,19,B-spline cúbico (bs)
+bs df 20,9.41227,0.0982817,20,B-spline cúbico (bs)
+ns df 1,9.53509,0.10081,1,Spline natural (ns)
+ns df 2,9.51671,0.0948338,2,Spline natural (ns)
+ns df 3,9.43096,0.0979473,3,Spline natural (ns)
+ns df 4,9.42714,0.0977343,4,Spline natural (ns)
+ns df 5,9.41648,0.0970718,5,Spline natural (ns)
+ns df 6,9.40821,0.0961338,6,Spline natural (ns)
+ns df 7,9.40861,0.096646,7,Spline natural (ns)
+ns df 8,9.40991,0.0969032,8,Spline natural (ns)
+ns df 9,9.4103,0.097631,9,Spline natural (ns)
+ns df 10,9.40967,0.0978487,10,Spline natural (ns)
+ns df 11,9.41037,0.0983418,11,Spline natural (ns)
+ns df 12,9.41109,0.0984547,12,Spline natural (ns)
+ns df 13,9.41052,0.0982238,13,Spline natural (ns)
+ns df 14,9.41158,0.098867,14,Spline natural (ns)
+ns df 15,9.41425,0.0979038,15,Spline natural (ns)
+ns df 16,9.4137,0.0984953,16,Spline natural (ns)
+ns df 17,9.41666,0.0986915,17,Spline natural (ns)
+ns df 18,9.41129,0.0980949,18,Spline natural (ns)
+ns df 19,9.41583,0.098867,19,Spline natural (ns)
+ns df 20,9.41068,0.100229,20,Spline natural (ns)

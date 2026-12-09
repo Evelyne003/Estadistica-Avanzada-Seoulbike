@@ -1,0 +1,15 @@
+variable,tipo,n_faltantes,n_unicos,minimo,maximo
+Date,Date,0,365,NA,NA
+Rented_Bike_Count,numeric,0,2166,0,3556
+Hour,numeric,0,24,0,23
+Temperature,numeric,0,546,-17.8,39.4
+Humidity,numeric,0,90,0,98
+Wind_speed,numeric,0,65,0,7.4
+Visibility,numeric,0,1789,27,2000
+Dew_point_temperature,numeric,0,556,-30.6,27.2
+Solar_Radiation,numeric,0,345,0,3.52
+Rainfall,numeric,0,61,0,35
+Snowfall,numeric,0,51,0,8.8
+Seasons,character,0,4,NA,NA
+Holiday,character,0,2,NA,NA
+Functioning_Day,character,0,2,NA,NA

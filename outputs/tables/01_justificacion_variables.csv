@@ -1,0 +1,18 @@
+variable,decision,justificacion
+Date,Derivada / excluida como predictor,"La fecha como tal no es un predictor numérico útil; de ella se derivan mes, día de la semana y fin de semana, que capturan patrones de calendario."
+Rented_Bike_Count,"Objetivo (y_cont, y_bin, y_count)",Fenómeno de interés. Es un conteo horario con media 729.2 y varianza 412615: la varianza muy superior a la media anticipa sobredispersión.
+Hour,"Incluida (factor, spline o codificación cíclica)","La demanda tiene dos picos (08 h y 18 h) que ninguna función lineal capta: se usa como factor (24 niveles) en MCO/Poisson, como spline natural en el script 04 y con senos/cosenos en la logística para evitar separación."
+Temperature,Incluida,Principal determinante climático (r = 0.563) con relación no lineal (se modela con polinomios y splines).
+Humidity,Incluida,Correlación negativa con la demanda (r = -0.202); aporta información distinta a la temperatura.
+Wind_speed,Incluida,Efecto débil (r = 0.125) pero plausible; se conserva y la penalización decide su peso.
+Visibility,Transformada (visibilidad_km),Las unidades originales (10 m) inflan su varianza; se reexpresa en km para que su coeficiente sea interpretable. En el PCA sin escalar se usa en unidades originales a propósito.
+Dew_point_temperature,Excluida de MCO/WLS/GLM; usada en PCA y penalización,"Correlación de 0.914 con la temperatura: es casi función determinista de temperatura y humedad. Se excluye de los modelos interpretativos por colinealidad (ver VIF, script 03) y se mantiene en PCA y en la penalización para mostrar cómo la tratan esos métodos."
+Solar_Radiation,Incluida,Proxy de horas de sol (r = 0.274).
+Rainfall,Transformada (log_lluvia = log1p),Distribución con muchísimos ceros y cola larga; log1p reduce la influencia de aguaceros extremos y conserva el cero.
+Snowfall,Transformada (log_nieve = log1p),"Igual que la lluvia: cero inflada y asimétrica; log1p conserva el cero. Sólo ocurre en invierno, lo que causa separación en la logística y por ello se excluye ahí."
+Seasons,Incluida como factor (estacion); excluida en logística,"Captura efectos estacionales no explicados por la temperatura. En invierno nunca se supera el umbral de alerta (separación completa), por lo que no entra en la logística."
+Holiday,Transformada (festivo 0/1),Indicador binario de día festivo; afecta el patrón de traslados laborales.
+Functioning_Day,Usada para filtrar y luego excluida,"Días sin servicio con renta = 0 (ceros estructurales). Se eliminan esos registros y la columna queda constante, por lo que se descarta."
+mes,Excluida de los modelos,Es una función exacta de la estación (colinealidad perfecta con 'estacion'); incluir ambos haría singular la matriz de diseño.
+dia_semana,Resumida en fin_semana (0/1),Los días laborales se comportan de forma similar entre sí; un indicador fin_semana resume la diferencia con menos parámetros.
+hora_sin1..hora_cos2,Derivadas para la regresión logística,Codificación cíclica de la hora (2 armónicos) que respeta la continuidad 23h-0h y evita los 23 coeficientes del factor hora.

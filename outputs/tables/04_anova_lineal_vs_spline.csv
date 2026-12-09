@@ -1,0 +1,3 @@
+modelo,gl_residual,RSS,F,p_valor
+Lineal,5890,203680,NA,NA
+ns(temperatura),5888,183617,321.682,2.5932299999999994e-133

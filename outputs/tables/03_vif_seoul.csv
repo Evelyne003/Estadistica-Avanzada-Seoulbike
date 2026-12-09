@@ -1,0 +1,13 @@
+variable,VIF_equivalente_con_rocio,VIF_equivalente_sin_rocio
+Dew_point_temperature,113.318,NA
+Temperature,89.0826,5.59029
+Humidity,19.4551,2.85317
+Solar_Radiation,4.69864,4.54872
+estacion,1.78678,1.78016
+visibilidad_km,1.71069,1.70837
+Wind_speed,1.40342,1.40335
+log_lluvia,1.23071,1.19943
+log_nieve,1.16683,1.1612
+hora_f,1.07226,1.07079
+festivo,1.02428,1.02424
+fin_semana,1.01243,1.00825

@@ -1,0 +1,4 @@
+modelo,logLik,AIC,BIC,parametro_dispersion,tipo_parametro,RMSE_prueba,MAE_prueba,R2_prueba,LR_vs_Poisson,p_valor_LR
+Poisson,-345487,691046,691287,1,phi fijo = 1,309.81,207.989,0.757023,NA,NA
+Quasi-Poisson,NA,NA,NA,115.378,phi estimado,309.81,207.989,0.757023,NA,NA
+Binomial negativa (NB2),-40545.3,81164.6,81412.1,4.24124,theta (Var = mu + mu^2/theta),339.227,219.024,0.70869,609883,0

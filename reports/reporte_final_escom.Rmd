@@ -1,0 +1,1248 @@
+---
+output:
+  pdf_document:
+    latex_engine: pdflatex
+    number_sections: true
+    toc: false
+    keep_tex: false
+    highlight: tango
+    fig_caption: true
+documentclass: article
+classoption: letterpaper
+fontsize: 12pt
+geometry: "top=2.5cm, bottom=2.5cm, left=3cm, right=2.5cm, headheight=15pt"
+linestretch: 1.25
+params:
+  reejecutar: true
+header-includes:
+  - |
+    ```{=latex}
+    \usepackage[spanish,es-tabla,es-nodecimaldot,es-noshorthands]{babel}
+    \usepackage{graphicx}
+    \usepackage{float}
+    \usepackage{booktabs}
+    \usepackage{longtable}
+    \usepackage{array}
+    \newsavebox{\cajatabla}
+    \newcommand{\ajustartabla}{\ifdim\wd\cajatabla>\linewidth\resizebox{\linewidth}{!}{\usebox{\cajatabla}}\else\usebox{\cajatabla}\fi}
+    \usepackage{amsmath,amssymb}
+    \usepackage{xcolor}
+    \usepackage{tikz}
+    \usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+    \usepackage{caption}
+    \captionsetup{font=small, labelfont=bf, textfont=it, labelsep=newline,
+                  justification=raggedright, singlelinecheck=false, skip=4pt}
+    \captionsetup[table]{position=above}
+    \captionsetup[figure]{position=above}
+    \usepackage{fancyhdr}
+    \pagestyle{fancy}
+    \fancyhf{}
+    \fancyhead[L]{\small Estadística Avanzada · ESCOM-IPN}
+    \fancyhead[R]{\small Demanda de bicicletas en Seúl}
+    \fancyfoot[C]{\thepage}
+    \renewcommand{\headrulewidth}{0.4pt}
+    \fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+    \usepackage{fvextra}
+    \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\},fontsize=\footnotesize}
+    \usepackage{newunicodechar}
+    \newunicodechar{≥}{\ensuremath{\geq}}
+    \newunicodechar{≤}{\ensuremath{\leq}}
+    \newunicodechar{≈}{\ensuremath{\approx}}
+    \newunicodechar{λ}{\ensuremath{\lambda}}
+    \newunicodechar{φ}{\ensuremath{\varphi}}
+    \newunicodechar{μ}{\ensuremath{\mu}}
+    \newunicodechar{θ}{\ensuremath{\theta}}
+    \newunicodechar{α}{\ensuremath{\alpha}}
+    \newunicodechar{β}{\ensuremath{\beta}}
+    \newunicodechar{χ}{\ensuremath{\chi}}
+    \setlength{\parskip}{4pt}
+    \setcounter{tocdepth}{2}
+    ```
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      comment = NA)
+
+# Las figuras se generan sin título interno: el título va en el pie APA.
+options(seoul.titulos_en_figuras = FALSE)
+source(here::here("R", "00_funciones_auxiliares.R"), encoding = "UTF-8")
+
+scripts <- c("01_ingesta_y_justificacion.R",
+             "02_covarianza_correlacion_pca.R",
+             "03_regresion_clasica_wls.R",
+             "04_no_lineal_polinomica_spline.R",
+             "05_penalizacion_cv.R",
+             "06_glm_newton_logistica_poisson.R")
+
+# Con params$reejecutar = TRUE, rmarkdown::render() reconstruye todo el
+# flujo (datos procesados, tablas, figuras y modelos) antes de redactar.
+if (isTRUE(params$reejecutar)) {
+  for (s in scripts) {
+    source(here::here("R", s), encoding = "UTF-8",
+           local = new.env(parent = globalenv()))
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Utilidades de composición LaTeX (tablas y figuras con formato APA 7)
+# ---------------------------------------------------------------------------
+RUTA_FIG_REL <- "../outputs/figures"   # relativa a reports/ (donde compila LaTeX)
+FUENTE_DATOS <- "Sathishkumar y Cho (2020)"
+NOTA_TABLA   <- paste0("Elaboración propia con datos de ", FUENTE_DATOS, ".")
+NOTA_FIGURA  <- paste0("Elaboración propia en R con datos de ", FUENTE_DATOS, ".")
+
+esc <- function(x) {
+  x <- as.character(x)
+  x <- gsub("\\\\", "\001", x)
+  x <- gsub("([{}_%&#$])", "\\\\\\1", x)
+  x <- gsub("\\^", "\\\\textasciicircum{}", x)
+  x <- gsub("~", "\\\\textasciitilde{}", x)
+  x <- gsub("<", "\\\\textless{}", x)
+  x <- gsub(">", "\\\\textgreater{}", x)
+  x <- gsub("\001", "\\\\textbackslash{}", x)
+  x <- gsub("\\_", "\\_\\allowbreak{}", x, fixed = TRUE)  # permite cortar nombres largos
+  x
+}
+
+fmt <- function(x, d = 3, p = FALSE) {
+  vapply(x, function(v) {
+    if (is.na(v)) return("--")
+    if (is.infinite(v)) return(if (v < 0) "$-\\infty$" else "$\\infty$")
+    if (p) {
+      if (v < 1e-4) return("$<0.0001$")
+      return(formatC(v, format = "f", digits = 4))
+    }
+    if (v == round(v) && abs(v) >= 1 && abs(v) < 1e15) {
+      return(formatC(v, format = "d", big.mark = ","))
+    }
+    if (v != 0 && abs(v) < 0.5 * 10^(-d)) {
+      e <- floor(log10(abs(v)))
+      return(sprintf("$%.2f\\times10^{%d}$", v / 10^e, e))
+    }
+    formatC(v, format = "f", digits = d, big.mark = ",")
+  }, character(1), USE.NAMES = FALSE)
+}
+
+tabla_tex <- function(df, titulo, etiqueta, nombres = names(df), digitos = 3,
+                      nota = NOTA_TABLA, cols_p = NULL, anchos = NULL,
+                      larga = FALSE, sin_escapar = character(0),
+                      tamano = "\\small") {
+  df <- as.data.frame(df, stringsAsFactors = FALSE)
+  es_p <- if (is.null(cols_p)) grepl("p_valor", names(df)) else names(df) %in% cols_p
+  dig  <- rep_len(digitos, ncol(df))
+  celdas <- vapply(seq_along(df), function(j) {
+    col <- df[[j]]
+    if (is.numeric(col)) fmt(col, dig[j], es_p[j])
+    else if (names(df)[j] %in% sin_escapar) as.character(col)
+    else esc(col)
+  }, character(nrow(df)))
+  celdas <- matrix(celdas, nrow = nrow(df))
+  alinear <- ifelse(vapply(df, is.numeric, logical(1)), "r", "l")
+  if (!is.null(anchos)) {
+    alinear <- ifelse(is.na(anchos), alinear,
+                      paste0(">{\\raggedright\\arraybackslash}p{", anchos, "}"))
+  }
+  spec <- paste(alinear, collapse = "")
+  nom  <- ifelse(grepl("[$\\\\]", nombres), nombres, esc(nombres))
+  cab  <- paste(paste0("\\textbf{", nom, "}"), collapse = " & ")
+  filas <- paste(apply(celdas, 1, paste, collapse = " & "), collapse = " \\\\\n")
+  nota_tex <- paste0("{\\footnotesize\\raggedright\\textit{Nota.} ", nota, "\\par}")
+  if (!larga) {
+    salida <- paste0(
+      "\\begin{table}[H]\n\\centering\n\\caption{", titulo, "}\\label{tab:", etiqueta, "}\n",
+      "{", tamano, "\n\\sbox{\\cajatabla}{%\n",
+      "\\begin{tabular}{", spec, "}\n\\toprule\n", cab, " \\\\\n\\midrule\n",
+      filas, " \\\\\n\\bottomrule\n\\end{tabular}}\n",
+      "\\ajustartabla\n}\n",
+      "\\par\\vspace{3pt}\n", nota_tex, "\n\\end{table}\n")
+  } else {
+    salida <- paste0(
+      "{", tamano, "\n\\begin{longtable}{", spec, "}\n",
+      "\\caption{", titulo, "}\\label{tab:", etiqueta, "}\\\\\n",
+      "\\toprule\n", cab, " \\\\\n\\midrule\n\\endfirsthead\n",
+      "\\multicolumn{", ncol(df), "}{l}{\\textit{Tabla \\thetable\\ (continuación)}}\\\\\n",
+      "\\toprule\n", cab, " \\\\\n\\midrule\n\\endhead\n",
+      "\\bottomrule\n\\endlastfoot\n", filas, " \\\\\n\\end{longtable}\n}\n",
+      "\\vspace{-6pt}\n", nota_tex, "\n\\medskip\n")
+  }
+  cat("\n```{=latex}\n", salida, "\n```\n", sep = "")
+}
+
+figura_tex <- function(archivo, titulo, etiqueta, ancho = 0.85, nota = NOTA_FIGURA) {
+  ruta <- file.path(RUTA_FIG_REL, paste0(archivo, ".png"))
+  if (!file.exists(file.path(DIR_FIGURAS, paste0(archivo, ".png")))) {
+    stop("No existe la figura ", archivo, call. = FALSE)
+  }
+  cat("\n```{=latex}\n", paste0(
+    "\\begin{figure}[H]\n\\centering\n\\caption{", titulo, "}\\label{fig:", etiqueta, "}\n",
+    "\\includegraphics[width=", ancho, "\\linewidth]{", ruta, "}\n",
+    "\\par\\vspace{3pt}\n{\\footnotesize\\raggedright\\textit{Nota.} ", nota, "\\par}\n",
+    "\\end{figure}\n"), "\n```\n", sep = "")
+}
+
+# Extrae del código fuente una función (hasta la llave de cierre en columna 1)
+# o un bloque delimitado por dos patrones; así el PDF muestra el código real.
+extraer_codigo <- function(archivo, inicio, fin = NULL) {
+  l <- readLines(here::here("R", archivo), encoding = "UTF-8", warn = FALSE)
+  i <- grep(inicio, l)[1]
+  j <- if (is.null(fin)) i - 1 + which(l[i:length(l)] == "}")[1]
+       else i - 1 + grep(fin, l[i:length(l)])[1]
+  l[i:j]
+}
+
+num <- function(x, d = 2) formatC(x, format = "f", digits = d, big.mark = ",")
+ent <- function(x) formatC(x, format = "d", big.mark = ",")
+pv  <- function(p) ifelse(p < 1e-4, "$p<0.0001$", paste0("$p=", formatC(p, format = "f", digits = 4), "$"))
+```
+
+```{r cargar-resultados}
+datos      <- cargar_datos_procesados()
+umbral     <- attr(datos, "umbral_alerta")
+operacion  <- leer_tabla("01_dias_operativos")
+particion  <- leer_tabla("01_particion")
+descr      <- leer_tabla("01_descriptivos")
+auditoria  <- leer_tabla("01_auditoria_calidad")
+
+var_pca    <- leer_tabla("02_varianza_explicada")
+varianzas  <- leer_tabla("02_varianzas_por_variable")
+retencion  <- leer_tabla("02_retencion_componentes")
+unidades   <- leer_tabla("02_efecto_unidades")
+cargas_pca <- leer_tabla("02_cargas_pca")
+pcr        <- leer_tabla("02_regresion_componentes")
+cor_pc     <- leer_tabla("02_correlacion_componentes_demanda")
+Rmat       <- leer_tabla("02_matriz_correlacion")
+
+simple     <- leer_tabla("03_coeficientes_simple")
+pend       <- leer_tabla("03_pendiente_por_covarianza")
+vif_seoul  <- leer_tabla("03_vif_seoul")
+vif_boston <- leer_tabla("03_vif_boston")
+contraste  <- leer_tabla("03_contraste_boston")
+efecto_col <- leer_tabla("03_efecto_colinealidad_coeficientes")
+coef_mult  <- leer_tabla("03_coeficientes_multiple")
+bp         <- leer_tabla("03_breusch_pagan")
+boxcox     <- leer_tabla("03_boxcox")
+transf     <- leer_tabla("03_comparacion_transformaciones")
+desemp03   <- leer_tabla("03_desempeno_prueba")
+se_comp    <- leer_tabla("03_mco_vs_hc3_vs_wls")
+
+sel_temp   <- leer_tabla("04_seleccion_parametros_temperatura")
+cv_temp    <- leer_tabla("04_cv_temperatura")
+cv_hora    <- leer_tabla("04_cv_hora")
+anova_poly <- leer_tabla("04_anova_polinomios")
+comp04     <- leer_tabla("04_comparacion_modelos_aditivos")
+anova04    <- leer_tabla("04_anova_lineal_vs_spline")
+mod04      <- readRDS(file.path(DIR_MODELOS, "04_modelos_no_lineales.rds"))
+
+res05      <- leer_tabla("05_resumen_penalizacion")
+elim05     <- leer_tabla("05_variables_eliminadas")
+coef05     <- leer_tabla("05_coeficientes_clima_escala_original")
+coefz05    <- leer_tabla("05_coeficientes_estandarizados")
+mod05      <- readRDS(file.path(DIR_MODELOS, "05_modelos_penalizados.rds"))
+
+sep06      <- leer_tabla("06_diagnostico_separacion")
+logit06    <- leer_tabla("06_logistica_nr_vs_glm")
+hist06     <- leer_tabla("06_logistica_historia_nr")
+verif06    <- leer_tabla("06_verificacion_nr_vs_glm")
+clasif06   <- leer_tabla("06_logistica_clasificacion_prueba")
+equi06     <- leer_tabla("06_equidispersion")
+coefc06    <- leer_tabla("06_poisson_quasi_binneg_coeficientes")
+conteo06   <- leer_tabla("06_comparacion_modelos_conteo")
+extremas06 <- leer_tabla("06_logistica_probabilidades_extremas")
+
+# Valores derivados que se citan en el texto
+pca1 <- subset(var_pca, pca == "PCA1 (covarianza)")
+pca2 <- subset(var_pca, pca == "PCA2 (correlación)")
+cargas2 <- subset(cargas_pca, pca == "PCA2 (correlación)")
+top_cargas <- function(k, n = 3) {
+  v <- cargas2[[paste0("PC", k)]]
+  o <- order(abs(v), decreasing = TRUE)[seq_len(n)]
+  paste0("\\texttt{", esc(cargas2$variable[o]), "} (", sprintf("%+.2f", v[o]), ")",
+         collapse = ", ")
+}
+r_temp_rocio <- Rmat$Dew_point_temperature[Rmat$variable == "Temperature"]
+bp_ols  <- bp[grepl("manual", bp$modelo), ]
+bp_sqrt <- bp[grepl("sqrt", bp$modelo), ]
+bp_wls  <- bp[grepl("WLS", bp$modelo), ]
+coef_m  <- function(t) coef_mult$estimacion[coef_mult$termino == t]
+se_temp_con <- efecto_col$error_estandar[efecto_col$modelo == "Con punto de rocío" &
+                                           efecto_col$termino == "Temperature"]
+se_temp_sin <- efecto_col$error_estandar[efecto_col$modelo == "Sin punto de rocío" &
+                                           efecto_col$termino == "Temperature"]
+rocio_anulado <- grepl("Dew_point_temperature", elim05$variables_eliminadas_lambda_1se)
+r05 <- function(m, c) res05[res05$modelo == m & res05$criterio == c, ]
+or_logit <- function(t) logit06$odds_ratio[logit06$termino == t]
+p_logit  <- function(t) logit06$p_valor[logit06$termino == t]
+z_pois   <- abs(coefc06$beta_poisson / coefc06$se_poisson)
+z_qpois  <- abs(coefc06$beta_poisson / coefc06$se_quasipoisson)
+pierden  <- coefc06$termino[z_pois > 1.96 & z_qpois <= 1.96 & coefc06$termino != "(Intercept)"]
+rb_pois  <- function(t) exp(coefc06$beta_poisson[coefc06$termino == t])
+n_ent <- particion$n[particion$conjunto == "entrenamiento"]
+n_pru <- particion$n[particion$conjunto == "prueba"]
+ratio_wls <- se_comp$se_WLS / se_comp$se_MCO_clasico
+```
+
+```{=latex}
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+{\Large\bfseries INSTITUTO POLITÉCNICO NACIONAL\par}
+\vspace{0.35cm}
+{\large\bfseries ESCUELA SUPERIOR DE CÓMPUTO\par}
+\vspace{0.3cm}
+\rule{0.9\linewidth}{0.8pt}\par
+\vspace{2.2cm}
+{\large Proyecto final\par}
+\vspace{0.6cm}
+{\LARGE\bfseries Modelado estadístico de la demanda horaria\\[4pt]
+de bicicletas compartidas en Seúl:\\[4pt]
+regresión clásica, no lineal, penalizada\\[4pt]
+y modelos lineales generalizados\par}
+\vspace{2.6cm}
+\begin{tabular}{>{\bfseries}r l}
+Alumna:   & Rojas Vasquez Evelyne \\[6pt]
+Profesor: & Dr. Alejandro López Gómez \\[6pt]
+Materia:  & Estadística Avanzada \\[6pt]
+Grupo:    & 6AM1 \\[6pt]
+Carrera:  & Lic. Ciencia de Datos \\
+\end{tabular}
+\vfill
+\rule{0.9\linewidth}{0.8pt}\par
+\vspace{0.3cm}
+{\large Ciudad de México, 10 de diciembre de 2026\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+\section*{Resumen}
+\addcontentsline{toc}{section}{Resumen}
+```
+
+Este proyecto modela la demanda horaria del sistema público de bicicletas de Seúl con el conjunto *Seoul Bike Sharing Demand* (Sathishkumar & Cho, 2020), que contiene `r ent(sum(operacion$n_registros))` registros horarios de un año con información meteorológica y de calendario. Un mismo fenómeno se analiza mediante tres variables objetivo: la demanda continua (`y_cont`), un indicador binario de saturación definido en el percentil 80 (`y_bin`) y un conteo para modelos de Poisson (`y_count`). Se contrastan la covarianza y la correlación mediante un Análisis de Componentes Principales con y sin estandarización; se ajustan regresiones simple y múltiple, se diagnostica la colinealidad con factores de inflación de varianza en contraste con el caso clásico de *Boston*, se prueba la heterocedasticidad con la prueba de Breusch-Pagan y se corrige con Mínimos Cuadrados Ponderados; se seleccionan por validación cruzada de 10 pliegues polinomios y *splines*; se comparan Ridge, Garrote no negativo, Lasso y Lasso adaptativo, y se programa desde cero el algoritmo de Newton-Raphson para la regresión logística y la de Poisson. Los resultados muestran que el PCA sin escalar es un artefacto de unidades (`r num(100 * pca1$prop_varianza[1], 1)` % de la varianza en una sola componente); que el punto de rocío genera un VIF de `r num(contraste$VIF_maximo[2], 0)` y es eliminado por los tres métodos de selección; que la heterocedasticidad es severa ($LM =$ `r num(bp_ols$estadistico_LM, 0)`) y se atenúa con la escala $\sqrt{y}$; que un *spline* en la temperatura reduce el error de prueba de `r num(comp04$RMSE_prueba_original[1], 1)` a `r num(comp04$RMSE_prueba_original[4], 1)` bicicletas por hora; que el Newton-Raphson propio reproduce a `glm()` con una diferencia máxima del orden de $10^{`r floor(log10(verif06$max_dif_coeficientes[1]))`}$; que la regresión logística discrimina las horas de saturación con un AUC de `r num(clasif06$AUC[1], 3)`, y que el modelo de Poisson presenta una sobredispersión extrema ($\hat\phi =$ `r num(equi06$phi_pearson, 1)`), por lo que su inferencia debe basarse en quasi-Poisson o binomial negativa.
+
+**Palabras clave:** análisis de componentes principales, heterocedasticidad, *splines*, regularización, Newton-Raphson, sobredispersión, movilidad compartida.
+
+```{=latex}
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+```
+
+# Introducción
+
+Los sistemas públicos de bicicletas compartidas se han consolidado como un componente de la movilidad urbana sostenible: complementan al transporte masivo, reducen viajes cortos en automóvil y ofrecen una alternativa de bajo costo para la "última milla" (Fishman, 2016). Su operación, sin embargo, enfrenta un problema logístico constante: la demanda varía fuertemente a lo largo del día, de la semana y del año, y depende del clima. Si la flota no se redistribuye a tiempo, algunas estaciones se vacían en las horas pico mientras otras se saturan, lo que reduce la confiabilidad del servicio y, con ella, el número de usuarios.
+
+Seúl opera uno de los sistemas más grandes de Asia (*Ttareungyi*). Sathishkumar et al. (2020) publicaron, a través del UCI Machine Learning Repository, un registro horario de las rentas de diciembre de 2017 a noviembre de 2018 junto con variables meteorológicas (temperatura, humedad, viento, visibilidad, punto de rocío, radiación solar, lluvia y nieve) y de calendario (estación, días festivos y días de operación). Estudios previos han documentado que la temperatura favorece el uso de la bicicleta, mientras que la lluvia, la humedad y el frío lo reducen (Gebhart & Noland, 2014), por lo que estas variables son candidatas naturales para explicar la demanda.
+
+El presente trabajo aprovecha ese conjunto de datos para aplicar, sobre un mismo fenómeno, los métodos centrales de la asignatura Estadística Avanzada. En lugar de buscar únicamente el modelo con mayor precisión, se privilegia la **justificación estadística de cada decisión**: qué variables se incluyen, transforman o excluyen, qué supuestos se verifican, cómo se eligen los hiperparámetros y cómo se interpretan los resultados. El documento se organiza así: la sección \ref{objetivos} plantea los objetivos; la \ref{justificacion}, la justificación; la \ref{marco}, el marco teórico; la \ref{metodologia}, la metodología; la \ref{implementacion}, la implementación en R; la \ref{resultados}, el funcionamiento y los resultados; la \ref{discusion}, la discusión, y la \ref{conclusiones}, las conclusiones.
+
+# Objetivos {#objetivos}
+
+## Objetivo general
+
+Modelar la demanda horaria de bicicletas compartidas en Seúl a partir de variables meteorológicas y de calendario, mediante métodos de estadística multivariada, regresión lineal, no lineal y penalizada, y modelos lineales generalizados, justificando estadísticamente cada decisión de modelado y comparando los modelos con criterios de ajuste, inferencia y predicción fuera de muestra.
+
+## Objetivos específicos
+
+1. Depurar el conjunto de datos, construir las tres variables objetivo (`y_cont`, `y_bin` y `y_count`) y documentar la justificación de cada variable incluida, transformada o excluida.
+2. Contrastar la covarianza y la correlación como medidas de asociación y comparar un PCA sobre la matriz de covarianzas (PCA1) con uno sobre la matriz de correlaciones (PCA2).
+3. Ajustar regresiones lineales simple y múltiple, diagnosticar la colinealidad mediante el VIF en contraste con el caso clásico de *Boston*, probar la heterocedasticidad con Breusch-Pagan y corregirla con Mínimos Cuadrados Ponderados.
+4. Modelar relaciones no lineales con regresión polinómica y *splines* (`bs` y `ns`), y seleccionar el grado y los grados de libertad con validación cruzada de $k$ pliegues.
+5. Comparar Ridge ($L_2$), Garrote no negativo, Lasso ($L_1$) y Lasso adaptativo con selección de $\lambda$ por validación cruzada.
+6. Programar desde cero el algoritmo de Newton-Raphson (gradiente y Hessiana) para la regresión logística, verificarlo contra `glm()`, y ajustar una regresión de Poisson con diagnóstico de equidispersión.
+
+# Justificación y motivación {#justificacion}
+
+**Relevancia práctica.** Anticipar la demanda por hora permite programar la redistribución de la flota y el mantenimiento. Una alerta binaria de saturación (`y_bin`) traduce el problema continuo en una decisión operativa: ¿esta hora requiere refuerzo? La modelación del conteo (`y_count`) respeta la naturaleza discreta y no negativa del fenómeno, algo que la regresión gaussiana ignora.
+
+**Relevancia estadística.** El conjunto reúne, de forma natural, casi todos los retos que motivan los métodos del curso: variables en escalas muy distintas (lo que hace visible la diferencia entre covarianza y correlación), una variable casi redundante (el punto de rocío es prácticamente una función de la temperatura y la humedad; Alduchov & Eskridge, 1996), varianza que crece con la media (heterocedasticidad y sobredispersión típicas de los conteos; Cameron & Trivedi, 2013), efectos no lineales de la temperatura y de la hora, y categorías sin eventos que provocan separación en la regresión logística (Albert & Anderson, 1984). Así, cada técnica no se aplica de manera aislada, sino como respuesta a un problema detectado en los datos.
+
+**Motivación académica.** Programar el algoritmo de Newton-Raphson y la prueba de Breusch-Pagan, en lugar de usar únicamente funciones de biblioteca, obliga a comprender el gradiente, la Hessiana y la distribución asintótica de los estimadores. Verificar que la implementación propia coincide con `glm()` y con `lmtest::bptest()` aporta evidencia de que la teoría se aplicó correctamente.
+
+**Reproducibilidad.** Todo el análisis se organizó como un repositorio de R con rutas relativas, semilla fija y un reporte generado automáticamente (Xie et al., 2018), de modo que cualquier lector pueda reconstruir cada tabla y figura a partir de los datos originales.
+
+# Marco teórico {#marco}
+
+## Covarianza, correlación y componentes principales
+
+Para una matriz de datos centrada $X_c$ de dimensión $n\times p$, la matriz de covarianzas muestral es $S = X_c^\top X_c/(n-1)$ y la de correlaciones es $R = D^{-1/2} S D^{-1/2}$, con $D=\operatorname{diag}(S)$. La covarianza conserva las unidades de las variables (si una variable se multiplica por $c$, su covarianza con otra se multiplica por $c$), mientras que la correlación es adimensional y está acotada en $[-1,1]$ (Johnson & Wichern, 2007).
+
+El Análisis de Componentes Principales (PCA) busca combinaciones lineales ortogonales de máxima varianza. Las componentes son los eigenvectores de la matriz analizada y sus varianzas, los eigenvalores correspondientes (Jolliffe & Cadima, 2016). Si el PCA se hace sobre $S$, las variables con varianza numérica grande dominan las primeras componentes; si se hace sobre $R$, todas las variables parten con el mismo peso. Por ello, cuando las variables están en unidades distintas se recomienda el PCA sobre $R$. Un eigenvalor cercano a cero indica una combinación lineal casi constante, es decir, una dependencia lineal casi exacta entre variables.
+
+## Regresión lineal, colinealidad y heterocedasticidad
+
+El modelo lineal $y = X\beta + \varepsilon$ se estima por Mínimos Cuadrados Ordinarios (MCO), $\hat\beta = (X^\top X)^{-1}X^\top y$. Bajo los supuestos de Gauss-Markov (linealidad, exogeneidad, homocedasticidad y ausencia de autocorrelación), $\hat\beta$ es el estimador lineal insesgado de varianza mínima (Montgomery et al., 2012). En la regresión simple, la pendiente es $\hat\beta_1 = \operatorname{Cov}(x,y)/\operatorname{Var}(x)$ y $R^2 = r_{xy}^2$.
+
+**Colinealidad.** El factor de inflación de varianza $\mathrm{VIF}_j = 1/(1-R_j^2)$, con $R_j^2$ el coeficiente de determinación de regresar $x_j$ sobre los demás predictores, mide cuánto se infla la varianza de $\hat\beta_j$ por la dependencia lineal entre predictores; valores mayores que 10 suelen considerarse problemáticos. Para factores con varios niveles se usa el VIF generalizado (GVIF) de Fox y Monette (1992). El conjunto *Boston Housing* (Harrison & Rubinfeld, 1978) es el ejemplo didáctico clásico de colinealidad moderada entre predictores urbanos.
+
+**Heterocedasticidad.** Si $\operatorname{Var}(\varepsilon_i\mid X)$ no es constante, MCO sigue siendo insesgado, pero deja de ser eficiente y sus errores estándar son inválidos. La prueba de Breusch y Pagan (1979), en la versión *studentizada* de Koenker (1981), regresa los residuos al cuadrado sobre los regresores y usa $LM = nR^2_{aux}\sim\chi^2_p$ bajo $H_0$ de homocedasticidad. Las soluciones son: transformar la respuesta (por ejemplo, con la familia de Box y Cox, 1964), estimar por **Mínimos Cuadrados Ponderados** (WLS), $\hat\beta_{WLS} = (X^\top W X)^{-1}X^\top W y$ con $W=\operatorname{diag}(1/h_i)$ cuando $\operatorname{Var}(\varepsilon_i)=\sigma^2 h_i$, o usar errores estándar consistentes ante heterocedasticidad (White, 1980), cuya variante HC3 es recomendable en muestras finitas (Long & Ervin, 2000).
+
+## Regresión no lineal: polinomios, *splines* y validación cruzada
+
+La regresión polinómica sustituye $x$ por la base $\{x, x^2,\dots,x^d\}$; en la práctica se usan polinomios ortogonales para evitar la colinealidad entre potencias. Los *splines* de regresión son polinomios por tramos unidos con continuidad en nodos: los B-*splines* cúbicos (`bs`) tienen $df-3$ nodos interiores, y los *splines* naturales (`ns`) además son lineales fuera de los nodos frontera, lo que reduce la varianza en los extremos (de Boor, 2001; James et al., 2021). El grado o los grados de libertad controlan el compromiso entre sesgo y varianza y se eligen por **validación cruzada de $k$ pliegues**: se estima el error fuera de muestra promediando $k$ ajustes, cada uno validado en un pliegue distinto. La **regla de un error estándar** elige el modelo más simple cuyo error no supera al mínimo más un error estándar (Hastie et al., 2009).
+
+## Regresión penalizada
+
+Los métodos de regularización minimizan la suma de cuadrados más una penalización sobre los coeficientes de predictores estandarizados:
+
+* **Ridge** ($L_2$): $\min_\beta \lVert y-X\beta\rVert^2 + \lambda\sum_j\beta_j^2$. Contrae los coeficientes hacia cero sin anularlos y estabiliza la estimación ante colinealidad (Hoerl & Kennard, 1970).
+* **Lasso** ($L_1$): $\min_\beta \lVert y-X\beta\rVert^2 + \lambda\sum_j\lvert\beta_j\rvert$. Contrae y anula coeficientes, por lo que selecciona variables (Tibshirani, 1996).
+* **Lasso adaptativo**: $\min_\beta \lVert y-X\beta\rVert^2 + \lambda\sum_j w_j\lvert\beta_j\rvert$ con $w_j=1/\lvert\tilde\beta_j\rvert^\gamma$. Penaliza menos los efectos grandes y, con pesos adecuados, tiene la propiedad oráculo (Zou, 2006).
+* **Garrote no negativo**: $\hat\beta_j = c_j\hat\beta_j^{MCO}$ con $c_j\ge 0$ y $\sum_j c_j\le s$. Reescala los coeficientes de MCO y puede anular algunos (Breiman, 1995).
+
+Los cuatro se resuelven eficientemente por descenso coordinado (Friedman et al., 2010).
+
+## Modelos lineales generalizados y Newton-Raphson
+
+Un modelo lineal generalizado (GLM) supone una respuesta de la familia exponencial, un predictor lineal $\eta=X\beta$ y una función liga $g(\mu)=\eta$ (Nelder & Wedderburn, 1972; McCullagh & Nelder, 1989). Con la liga canónica, el *score* y la Hessiana de la log-verosimilitud son
+
+$$U(\beta) = X^\top(y-\mu),\qquad H(\beta) = -X^\top W X,$$
+
+con $W=\operatorname{diag}\{\mu_i(1-\mu_i)\}$ en la regresión logística y $W=\operatorname{diag}\{\mu_i\}$ en la de Poisson. El método de **Newton-Raphson** itera $\beta^{(t+1)} = \beta^{(t)} - H^{-1}U$, y la covarianza asintótica del estimador de máxima verosimilitud es $(X^\top\hat W X)^{-1}$. Con liga canónica, Newton-Raphson coincide con el *Fisher scoring* o mínimos cuadrados reponderados iterativamente (IRLS) que usa `glm()` (Agresti, 2015).
+
+En la regresión logística, si una combinación de predictores separa perfectamente los ceros de los unos, el estimador de máxima verosimilitud no existe (los coeficientes divergen); este fenómeno se conoce como separación (Albert & Anderson, 1984). La capacidad de discriminación se evalúa con el área bajo la curva ROC (AUC), equivalente a la probabilidad de que un caso positivo reciba mayor puntaje que uno negativo (Hanley & McNeil, 1982; Fawcett, 2006).
+
+El modelo de Poisson impone $E(Y\mid X)=\operatorname{Var}(Y\mid X)=\mu$ (equidispersión). Cuando la varianza excede a la media (sobredispersión), los coeficientes siguen siendo consistentes, pero los errores estándar se subestiman. La razón de dispersión de Pearson $\hat\phi=\chi^2_P/(n-p)$ y la prueba de regresión de Cameron y Trivedi (1990) diagnostican el problema; las alternativas son el modelo quasi-Poisson, con $\operatorname{Var}=\phi\mu$, y la binomial negativa NB2, con $\operatorname{Var}=\mu+\mu^2/\theta$ (Hilbe, 2011; Cameron & Trivedi, 2013).
+
+# Metodología {#metodologia}
+
+## Diseño general
+
+El estudio es cuantitativo, observacional y de tipo explicativo-predictivo. La Figura \ref{fig:flujo} resume el flujo metodológico, que sigue la lógica de comprensión de los datos, preparación, modelación y evaluación propia de los proyectos de ciencia de datos. Cada bloque corresponde a un script de R; los cinco bloques de modelación dependen únicamente del conjunto procesado y de la misma partición, lo que garantiza comparaciones justas entre métodos.
+
+```{=latex}
+\begin{figure}[H]
+\centering
+\caption{Flujo metodológico del proyecto}\label{fig:flujo}
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.5cm,
+  caja/.style={rectangle, rounded corners, draw=black!70, fill=blue!6, align=center,
+               text width=3.3cm, minimum height=1.0cm, font=\footnotesize},
+  modelo/.style={rectangle, rounded corners, draw=black!70, fill=orange!10, align=center,
+               text width=2.45cm, minimum height=1.2cm, font=\scriptsize},
+  flecha/.style={-{Stealth[length=2mm]}, thick, black!70}]
+\node[caja] (raw) {Datos crudos UCI\\ \texttt{SeoulBikeData.csv}};
+\node[caja, right=of raw] (ing) {01: ingesta, auditoría y filtrado de días no operativos};
+\node[caja, right=of ing] (fe) {01: ingeniería de variables y tres variables objetivo};
+\node[caja, below=0.9cm of ing] (part) {01: partición 70/30 estratificada y 10 pliegues de CV};
+\node[modelo, below=1.0cm of part] (m4) {04: polinomios y \textit{splines} con CV};
+\node[modelo, left=0.25cm of m4] (m3) {03: MCO, VIF, Breusch-Pagan, Box-Cox y WLS};
+\node[modelo, left=0.25cm of m3] (m2) {02: covarianza, correlación y PCA};
+\node[modelo, right=0.25cm of m4] (m5) {05: Ridge, Garrote, Lasso y Lasso adaptativo};
+\node[modelo, right=0.25cm of m5] (m6) {06: Newton-Raphson, logística y Poisson};
+\node[caja, below=1.0cm of m4] (eval) {Evaluación en prueba e interpretación};
+\node[caja, right=of eval] (rep) {Reporte reproducible (R Markdown)};
+\draw[flecha] (raw) -- (ing);
+\draw[flecha] (ing) -- (fe);
+\draw[flecha] (fe) |- (part);
+\foreach \m in {m2,m3,m4,m5,m6} {\draw[flecha] (part) -- (\m);}
+\foreach \m in {m2,m3,m4,m5,m6} {\draw[flecha] (\m) -- (eval);}
+\draw[flecha] (eval) -- (rep);
+\end{tikzpicture}
+\par\vspace{3pt}
+{\footnotesize\raggedright\textit{Nota.} Elaboración propia.\par}
+\end{figure}
+```
+
+## Datos
+
+Los datos provienen del UCI Machine Learning Repository (Sathishkumar & Cho, 2020), con licencia CC BY 4.0. La Tabla \ref{tab:diccionario} describe las variables originales. Cada registro corresponde a una hora; no hay valores faltantes.
+
+```{r tabla-diccionario, results='asis'}
+dicc <- data.frame(
+  variable = c("Date", "Rented Bike Count", "Hour", "Temperature", "Humidity",
+               "Wind speed", "Visibility", "Dew point temperature",
+               "Solar Radiation", "Rainfall", "Snowfall", "Seasons", "Holiday",
+               "Functioning Day"),
+  unidad = c("dd/mm/aaaa", "bicicletas", "0-23", "°C", "%", "m/s", "10 m", "°C",
+             "MJ/m2", "mm", "cm", "categoría", "categoría", "categoría"),
+  tipo = c("Fecha", "Entero", "Entero", "Continua", "Entera", "Continua",
+           "Entera", "Continua", "Continua", "Continua", "Continua",
+           "Nominal (4)", "Binaria", "Binaria"),
+  descripcion = c("Día del registro", "Bicicletas rentadas en la hora",
+                  "Hora del día", "Temperatura del aire", "Humedad relativa",
+                  "Velocidad del viento", "Visibilidad horizontal",
+                  "Temperatura de punto de rocío", "Radiación solar",
+                  "Precipitación pluvial", "Nevada",
+                  "Estación del año", "Día festivo o no festivo",
+                  "Si el sistema operó ese día")
+)
+dicc$unidad <- gsub("%", "\\\\%", dicc$unidad, fixed = TRUE)
+dicc$unidad <- gsub("°", "$^{\\\\circ}$", dicc$unidad)
+tabla_tex(dicc, "Diccionario de las variables originales del conjunto de datos",
+          "diccionario", nombres = c("Variable", "Unidad", "Tipo", "Descripción"),
+          sin_escapar = "unidad",
+          nota = "Elaboración propia con base en Sathishkumar y Cho (2020).")
+```
+
+## Preparación de los datos
+
+1. **Lectura robusta.** El archivo se lee con codificación latin1 y cada columna se identifica por un patrón de texto, no por su posición.
+2. **Filtrado.** Se eliminan las horas de días no operativos, cuya renta es cero por cierre del sistema (ceros estructurales).
+3. **Ingeniería de variables.** A partir de la fecha se derivan el mes, el día de la semana y un indicador de fin de semana; la visibilidad se expresa en kilómetros; la lluvia y la nieve se transforman con $\log(1+x)$; la hora se codifica como factor, como *spline* o con senos y cosenos de dos armónicos.
+4. **Variables objetivo.** `y_cont` es la renta como variable continua; `y_bin` vale 1 si la renta es mayor o igual al percentil 80, y `y_count` es la renta como entero.
+5. **Partición.** Se forma un conjunto de entrenamiento (70 %) y uno de prueba (30 %) estratificados por estación; sobre el entrenamiento se fijan 10 pliegues de validación cruzada que se reutilizan en todos los métodos.
+
+## Criterios de evaluación
+
+Para no confundir el ajuste con la capacidad predictiva, los modelos se estiman con el conjunto de entrenamiento y se evalúan en el de prueba, que nunca interviene en la selección de hiperparámetros. La Tabla \ref{tab:metricas} resume las métricas utilizadas.
+
+```{r tabla-metricas, results='asis'}
+metricas <- data.frame(
+  metrica = c("RMSE", "MAE", "$R^2$", "AIC", "Error de CV",
+              "AUC", "Sensibilidad / especificidad", "Log-loss"),
+  formula = c("$\\sqrt{\\frac{1}{n}\\sum(y_i-\\hat y_i)^2}$",
+              "$\\frac{1}{n}\\sum\\lvert y_i-\\hat y_i\\rvert$",
+              "$1-\\frac{\\sum(y_i-\\hat y_i)^2}{\\sum(y_i-\\bar y)^2}$",
+              "$-2\\ell(\\hat\\beta)+2p$",
+              "$\\frac{1}{k}\\sum_{f=1}^{k}\\mathrm{RMSE}_f$",
+              "$P(\\hat p_+ > \\hat p_-)$",
+              "$\\frac{VP}{VP+FN}$ / $\\frac{VN}{VN+FP}$",
+              "$-\\frac{1}{n}\\sum[y_i\\log\\hat p_i+(1-y_i)\\log(1-\\hat p_i)]$"),
+  uso = c("Error de predicción en unidades de la respuesta (penaliza errores grandes)",
+          "Error absoluto medio, menos sensible a valores extremos",
+          "Proporción de variabilidad explicada",
+          "Compara verosimilitudes penalizando la complejidad",
+          "Selección de grado, grados de libertad y $\\lambda$",
+          "Discriminación de la regresión logística",
+          "Desempeño de clasificación para un umbral dado",
+          "Calidad de las probabilidades estimadas")
+)
+tabla_tex(metricas, "Métricas de evaluación utilizadas", "metricas",
+          nombres = c("Métrica", "Definición", "Uso en el proyecto"),
+          sin_escapar = c("metrica", "formula", "uso"),
+          anchos = c("2.8cm", NA, "6.5cm"),
+          nota = "Elaboración propia con base en James et al. (2021) y Fawcett (2006).")
+```
+
+# Implementación en R {#implementacion}
+
+## Organización del repositorio
+
+El análisis se implementó en R `r paste(R.version$major, R.version$minor, sep = ".")` (R Core Team, `r R.version$year`) como un repositorio versionado con Git. La Tabla \ref{tab:scripts} describe los scripts; cada uno lee los datos procesados, ejecuta una etapa y guarda tablas (CSV) en `outputs/tables/` y figuras (PNG) en `outputs/figures/`. Este documento se genera con R Markdown (Xie et al., 2018), que ejecuta los seis scripts y lee sus salidas; por ello, todos los números del texto se calculan automáticamente.
+
+```{r tabla-scripts, results='asis'}
+scripts_df <- data.frame(
+  script = c("00_funciones_auxiliares.R", "01_ingesta_y_justificacion.R",
+             "02_covarianza_correlacion_pca.R", "03_regresion_clasica_wls.R",
+             "04_no_lineal_polinomica_spline.R", "05_penalizacion_cv.R",
+             "06_glm_newton_logistica_poisson.R", "reporte_final_escom.Rmd"),
+  contenido = c("Semilla, rutas, métricas, CV, Breusch-Pagan manual, VIF y Newton-Raphson",
+                "Lectura, auditoría, filtrado, variables derivadas, objetivos y partición",
+                "Matrices $S$ y $R$, PCA1 y PCA2, retención de componentes",
+                "Regresión simple y múltiple, VIF y Boston, Breusch-Pagan, Box-Cox, WLS y HC3",
+                "Polinomios, \\texttt{bs()} y \\texttt{ns()} con CV de 10 pliegues y regla 1-SE",
+                "Ridge, Garrote no negativo, Lasso y Lasso adaptativo con \\texttt{cv.glmnet}",
+                "Separación, Newton-Raphson, logística, Poisson y sobredispersión",
+                "Ejecuta los scripts y compone este documento"),
+  salidas = c("--", "6 tablas, 4 figuras, datos procesados", "9 tablas, 4 figuras",
+              "12 tablas, 5 figuras", "6 tablas, 3 figuras", "4 tablas, 3 figuras",
+              "9 tablas, 3 figuras", "PDF")
+)
+scripts_df$script <- paste0("\\texttt{", esc(scripts_df$script), "}")
+tabla_tex(scripts_df, "Scripts del repositorio y su función", "scripts",
+          nombres = c("Archivo", "Contenido", "Salidas"),
+          sin_escapar = c("script", "contenido"), anchos = c(NA, "7cm", "3.2cm"),
+          nota = "Elaboración propia.")
+```
+
+La Tabla \ref{tab:paquetes} enumera los paquetes empleados. Se priorizaron implementaciones de referencia y documentadas en la literatura: `glmnet` para la regularización, `lmtest` y `sandwich` para la inferencia robusta y `car` para el VIF.
+
+```{r tabla-paquetes, results='asis'}
+paq <- data.frame(
+  paquete = c("stats / splines", "glmnet", "lmtest", "sandwich", "car", "MASS",
+              "dplyr, tidyr, readr", "ggplot2", "here", "knitr, rmarkdown"),
+  uso = c("\\texttt{lm}, \\texttt{glm}, \\texttt{prcomp}, \\texttt{poly}, \\texttt{bs}, \\texttt{ns}",
+          "Ridge, Lasso, Lasso adaptativo y Garrote (\\texttt{lower.limits = 0})",
+          "Prueba de Breusch-Pagan (\\texttt{bptest})",
+          "Errores estándar HC3 (\\texttt{vcovHC})",
+          "VIF y GVIF (\\texttt{vif})",
+          "\\textit{Boston}, Box-Cox y binomial negativa (\\texttt{glm.nb})",
+          "Manipulación y lectura de datos",
+          "Gráficos", "Rutas relativas reproducibles", "Reporte dinámico"),
+  referencia = c(paste0("R Core Team (", R.version$year, ")"),
+                 "Friedman et al. (2010)", "Zeileis y Hothorn (2002)", "Zeileis (2004)",
+                 "Fox y Weisberg (2019)", "Venables y Ripley (2002)",
+                 "Wickham et al. (2019)", "Wickham (2016)", "Müller (2020)",
+                 "Xie (2015); Xie et al. (2018)")
+)
+paq$version <- vapply(c("stats", "glmnet", "lmtest", "sandwich", "car", "MASS",
+                        "dplyr", "ggplot2", "here", "rmarkdown"),
+                      function(p) as.character(utils::packageVersion(p)), character(1))
+paq <- paq[, c("paquete", "version", "uso", "referencia")]
+tabla_tex(paq, "Paquetes de R utilizados", "paquetes",
+          nombres = c("Paquete", "Versión", "Uso", "Referencia"),
+          sin_escapar = "uso", anchos = c(NA, NA, "6.6cm", "3.6cm"),
+          nota = "Elaboración propia. La versión corresponde al primer paquete de cada fila.")
+```
+
+## Fragmentos de código relevantes
+
+No se incluye todo el código, sino las piezas que implementan desde cero los métodos centrales. El código completo está en el repositorio.
+
+\noindent\textbf{Fragmento 1.} \textit{Newton-Raphson para GLM con liga canónica (logística y Poisson)}
+
+```{r codigo-nr, echo=TRUE, eval=FALSE, code=extraer_codigo("00_funciones_auxiliares.R", "^newton_raphson_glm <- function")}
+```
+
+```{=latex}
+{\footnotesize\textit{Nota.} Elaboración propia.\par}
+```
+
+El fragmento implementa directamente la teoría de la sección \ref{marco}: en cada iteración calcula $\mu$, la matriz de pesos $W$, el gradiente $X^\top(y-\mu)$ y la información $X^\top W X$, y resuelve el sistema lineal en lugar de invertir la Hessiana, lo que es numéricamente más estable. El ciclo `repeat` reduce el paso a la mitad si la log-verosimilitud no aumenta, una salvaguarda útil cuando el punto inicial está lejos del óptimo.
+
+\noindent\textbf{Fragmento 2.} \textit{Prueba de Breusch-Pagan studentizada programada a mano}
+
+```{r codigo-bp, echo=TRUE, eval=FALSE, code=extraer_codigo("00_funciones_auxiliares.R", "^bp_manual <- function")}
+```
+
+```{=latex}
+{\footnotesize\textit{Nota.} Elaboración propia.\par}
+```
+
+\noindent\textbf{Fragmento 3.} \textit{Garrote no negativo como Lasso con restricción de no negatividad}
+
+```{r codigo-garrote, echo=TRUE, eval=FALSE, code=extraer_codigo("05_penalizacion_cv.R", "^b_mco_sin_int <- b_mco", "^beta_garrote <- function")}
+```
+
+```{=latex}
+{\footnotesize\textit{Nota.} Elaboración propia.\par}
+```
+
+El Fragmento 3 aprovecha que la forma lagrangiana del Garrote, $\min_c \lVert y - Zc\rVert^2 + \lambda\sum_j c_j$ con $c_j\ge0$ y $z_{ij} = \hat\beta^{MCO}_j x_{ij}$, es un Lasso con cotas inferiores en cero; `standardize = FALSE` evita que `glmnet` reescale $Z$, que ya incorpora la magnitud de MCO.
+
+\noindent\textbf{Fragmento 4.} \textit{Validación cruzada para fórmulas de} `lm()` \textit{y regla de un error estándar}
+
+```{r codigo-cv, echo=TRUE, eval=FALSE, code=c(extraer_codigo("00_funciones_auxiliares.R", "^cv_lm_formulas <- function"), "", extraer_codigo("00_funciones_auxiliares.R", "^regla_1se <- function"))}
+```
+
+```{=latex}
+{\footnotesize\textit{Nota.} Elaboración propia.\par}
+```
+
+# Funcionamiento y resultados obtenidos {#resultados}
+
+## Ingesta, variables objetivo y justificación de variables
+
+La auditoría confirmó `r ent(sum(operacion$n_registros))` registros y 14 columnas, sin valores faltantes ni duplicados de fecha y hora. La Tabla \ref{tab:operacion} muestra por qué se filtraron los días no operativos.
+
+```{r tabla-operacion, results='asis'}
+tabla_tex(operacion, "Rentas según la operación del sistema", "operacion",
+          nombres = c("Día operativo", "Registros", "Renta media", "Renta máxima"),
+          digitos = 1)
+```
+
+Las `r operacion$n_registros[operacion$Functioning_Day == "No"]` horas no operativas tienen renta media y máxima igual a cero: no expresan baja demanda, sino ausencia de oferta. Conservarlas habría sesgado hacia abajo todas las estimaciones y creado una masa artificial de ceros en el modelo de conteo; por ello se eliminaron, y el conjunto analítico quedó con `r ent(nrow(datos))` horas. La Tabla \ref{tab:objetivos} describe las tres variables objetivo.
+
+```{r tabla-objetivos, results='asis'}
+obj <- leer_tabla("01_variables_objetivo")
+tabla_tex(obj[, c("objetivo", "definicion", "media", "varianza", "minimo", "maximo")],
+          "Variables objetivo derivadas de la renta horaria", "objetivos",
+          nombres = c("Objetivo", "Definición", "Media", "Varianza", "Mín.", "Máx."),
+          digitos = c(0, 0, 2, 1, 0, 0), anchos = c("3.2cm", "5cm", NA, NA, NA, NA))
+```
+
+El umbral de alerta es de `r ent(umbral)` bicicletas por hora, lo que deja una prevalencia de `r num(100 * mean(datos$y_bin), 1)` %: un evento operativamente relevante (las horas de mayor presión) y suficientemente frecuente para estimar una regresión logística estable. Destaca que la varianza de la renta (`r num(var(datos$y_cont), 0)`) es más de `r ent(floor(var(datos$y_cont) / mean(datos$y_cont)))` veces su media, una primera señal de la sobredispersión que se confirmará en la sección \ref{glm-res}.
+
+La Tabla \ref{tab:justificacion} documenta la decisión tomada sobre cada variable y su justificación; estas decisiones se respaldan con evidencia en las secciones siguientes.
+
+```{r tabla-justificacion, results='asis'}
+just <- leer_tabla("01_justificacion_variables")
+tabla_tex(just, "Decisión y justificación para cada variable", "justificacion",
+          nombres = c("Variable", "Decisión", "Justificación"),
+          anchos = c("2.9cm", "3.1cm", "7.9cm"), larga = TRUE, tamano = "\\footnotesize")
+```
+
+```{r tabla-descriptivos, results='asis'}
+tabla_tex(descr, "Estadística descriptiva de la respuesta y de las variables meteorológicas",
+          "descriptivos",
+          nombres = c("Variable", "Media", "Mediana", "D.E.", "Mín.", "Máx.",
+                      "Asimetría", "Prop. ceros"), digitos = c(0, 2, 2, 2, 2, 2, 2, 3))
+```
+
+La Tabla \ref{tab:descriptivos} muestra que la renta es asimétrica a la derecha (asimetría de `r num(descr$asimetria[descr$variable == "y_cont"], 2)`, media mayor que la mediana) y que la lluvia y la nieve son cero en más del `r ent(floor(100 * min(descr$prop_ceros[descr$variable %in% c("Rainfall", "Snowfall")])))` % de las horas, con asimetrías muy altas; esto justifica la transformación $\log(1+x)$, que reduce la influencia de los aguaceros extremos y conserva el cero. La Figura \ref{fig:histograma} confirma la asimetría de la respuesta y ubica el umbral de alerta.
+
+```{r fig-hist, results='asis'}
+figura_tex("01_histograma_demanda", "Distribución de la demanda horaria y umbral de alerta (P80)",
+           "histograma", ancho = 0.78)
+```
+
+La distribución tiene una moda cercana a cero y una cola larga hasta más de 3,000 bicicletas por hora. Una respuesta así viola la normalidad del modelo lineal clásico y anticipa varianza creciente, por lo que más adelante se evalúan transformaciones y modelos para conteos.
+
+```{r fig-hora, results='asis'}
+figura_tex("01_demanda_por_hora", "Demanda por hora del día", "porhora", ancho = 0.85)
+```
+
+La Figura \ref{fig:porhora} revela un perfil bimodal, con picos a las 8 y a las 18 horas (traslados laborales) y un mínimo entre las 3 y las 5 horas. Además, la dispersión de cada caja crece con su mediana. Una relación así no puede representarse con un término lineal en la hora; por ello la hora se modela como factor, como *spline* o con armónicos.
+
+```{r fig-temp, results='asis'}
+figura_tex("01_demanda_vs_temperatura", "Demanda frente a temperatura, por estación (muestra de 3,000 horas)",
+           "demandatemp", ancho = 0.8)
+```
+
+La Figura \ref{fig:demandatemp} muestra una relación creciente pero curva con la temperatura: la demanda aumenta hasta cerca de 25--30 °C y se estabiliza o baja con calor extremo. Las estaciones forman grupos casi separados en el eje de temperatura, lo que sugiere que buena parte del efecto estacional está mediado por ella.
+
+```{r fig-mediavar, results='asis'}
+figura_tex("01_media_vs_varianza", "Media frente a varianza de la demanda por celda hora por estación",
+           "mediavar", ancho = 0.72,
+           nota = paste0(NOTA_FIGURA, " La línea punteada representa la igualdad entre varianza y media (equidispersión de Poisson); ambos ejes están en escala logarítmica."))
+```
+
+La Figura \ref{fig:mediavar} es clave para todo el trabajo: en todas las celdas la varianza supera ampliamente a la media y crece con ella aproximadamente en línea recta en escala logarítmica. Esto anticipa dos problemas: heterocedasticidad en la regresión lineal y sobredispersión en el modelo de Poisson.
+
+```{r tabla-particion, results='asis'}
+tabla_tex(particion, "Partición en entrenamiento y prueba estratificada por estación", "particion",
+          nombres = c("Conjunto", "n", "Media de y", "Prevalencia de alerta"), digitos = c(0, 0, 2, 4))
+```
+
+La Tabla \ref{tab:particion} confirma que la estratificación produjo conjuntos con media y prevalencia de alerta muy similares, por lo que el error en prueba es un estimador representativo del desempeño.
+
+## Covarianza, correlación y PCA
+
+```{r tabla-unidades, results='asis'}
+tabla_tex(unidades, "Efecto de un cambio de unidades sobre la covarianza y la correlación",
+          "unidades", nombres = c("Medida", "Valor"), digitos = 4)
+```
+
+La Tabla \ref{tab:unidades} ilustra la diferencia fundamental entre ambas medidas: al expresar la visibilidad en kilómetros en lugar de decenas de metros, la covarianza con la temperatura se divide entre 100, mientras que la correlación no cambia. La covarianza mezcla la fuerza de la asociación con la escala de las variables; la correlación aísla la primera.
+
+```{r tabla-varianzas, results='asis'}
+tabla_tex(varianzas, "Varianza de cada variable meteorológica en sus unidades originales",
+          "varianzas", nombres = c("Variable", "Varianza", "D.E.", "Proporción de la varianza total"),
+          digitos = c(0, 2, 2, 4))
+```
+
+Según la Tabla \ref{tab:varianzas}, la visibilidad concentra el `r num(100 * varianzas$proporcion_varianza_total[1], 2)` % de la varianza total sólo porque se mide en decenas de metros (rango de 0 a 2,000). Esta desproporción determina el resultado del PCA sin escalar.
+
+```{r fig-cor, results='asis'}
+figura_tex("02_mapa_correlacion", "Matriz de correlación de Pearson entre las variables meteorológicas",
+           "mapacor", ancho = 0.75)
+```
+
+En la Figura \ref{fig:mapacor} destaca la correlación de `r num(r_temp_rocio, 3)` entre temperatura y punto de rocío, la más alta de la matriz, y la correlación negativa entre humedad y visibilidad (la humedad reduce la visibilidad). Estas asociaciones anticipan la estructura de las componentes y el problema de colinealidad.
+
+```{r tabla-varpca, results='asis'}
+tabla_tex(var_pca, "Varianza explicada por componente en PCA1 (covarianza) y PCA2 (correlación)",
+          "varpca", nombres = c("Análisis", "Componente", "Eigenvalor", "Proporción", "Acumulada"),
+          digitos = c(0, 0, 4, 4, 4))
+```
+
+La Tabla \ref{tab:varpca} contrasta ambos análisis. En PCA1, la primera componente explica el `r num(100 * pca1$prop_varianza[1], 2)` % de la varianza; en apariencia, una reducción de dimensión casi perfecta, pero en realidad un artefacto de escala. En PCA2 la varianza se reparte: la primera componente explica el `r num(100 * pca2$prop_varianza[1], 1)` %, el criterio de Kaiser (eigenvalor mayor que 1) retiene `r retencion$componentes[1]` componentes y el de 80 % de varianza acumulada, `r retencion$componentes[2]`.
+
+```{r fig-scree, results='asis'}
+figura_tex("02_scree_pca1_vs_pca2", "Gráfico de sedimentación de PCA1 y PCA2", "scree", ancho = 0.78)
+```
+
+En la Figura \ref{fig:scree}, PCA1 cae a casi cero después de la primera componente, mientras que PCA2 decrece gradualmente, como se espera cuando las variables comparten información de forma parcial.
+
+```{r tabla-cargas, results='asis'}
+tabla_tex(cargas_pca, "Cargas de las tres primeras componentes en PCA1 y PCA2", "cargas",
+          nombres = c("Análisis", "Variable", "PC1", "PC2", "PC3"), digitos = c(0, 0, 3, 3, 3))
+```
+
+```{r fig-cargas, results='asis'}
+figura_tex("02_cargas_pc1", "Cargas de la primera componente en ambos análisis", "cargaspc1", ancho = 0.78)
+```
+
+La Tabla \ref{tab:cargas} y la Figura \ref{fig:cargaspc1} confirman la interpretación: la PC1 de PCA1 tiene una carga prácticamente igual a 1 en la visibilidad y cercana a cero en las demás variables, por lo que *es* la visibilidad. En PCA2, las cargas de mayor magnitud de la PC1 son las de `r top_cargas(1)`, que forman un eje de humedad atmosférica; la PC2 está dominada por `r top_cargas(2)`, un eje de "día cálido y soleado".
+
+```{r fig-biplot, results='asis'}
+figura_tex("02_biplot_pca2", "Biplot de PCA2 con las observaciones coloreadas por estación", "biplot",
+           ancho = 0.78)
+```
+
+El biplot de la Figura \ref{fig:biplot} muestra que las estaciones se ordenan a lo largo de la dirección del vector de temperatura, una combinación de PC1 y PC2: el invierno ocupa la región inferior izquierda y el verano la superior derecha, con primavera y otoño en posiciones intermedias. Los vectores de temperatura y punto de rocío forman un ángulo pequeño (correlación alta), y los de humedad y visibilidad apuntan en sentidos opuestos (correlación negativa).
+
+El último eigenvalor de PCA2 es `r num(pca2$eigenvalor[8], 4)`, prácticamente cero: existe una combinación lineal de las variables estandarizadas con varianza casi nula, es decir, una **dependencia lineal casi exacta**. El número de condición $\sqrt{\lambda_{\max}/\lambda_{\min}} =$ `r num(sqrt(pca2$eigenvalor[1] / pca2$eigenvalor[8]), 1)` confirma colinealidad severa. Físicamente, el punto de rocío es una función de la temperatura y la humedad relativa (aproximación de Magnus; Alduchov & Eskridge, 1996). Este hallazgo, obtenido sin usar la respuesta, motiva la exclusión del punto de rocío en los modelos interpretativos.
+
+```{r tabla-pcr, results='asis'}
+tabla_tex(pcr, "Regresión de la raíz de la demanda sobre las componentes retenidas (PCR)", "pcr",
+          nombres = c("Modelo", "$R^2$", "$R^2$ ajustado"), digitos = 4)
+```
+
+La Tabla \ref{tab:pcr} es sólo ilustrativa: el PCA no supervisado no garantiza que las componentes de mayor varianza sean las más predictivas. Con las mismas cinco componentes, PCA1 alcanza un $R^2$ incluso mayor que PCA2, porque sus componentes 2 a 5 recuperan casi intactas la temperatura y la humedad; por ello, la capacidad predictiva se evalúa con los modelos supervisados de las secciones siguientes.
+
+## Regresión simple, múltiple, heterocedasticidad y WLS
+
+### Regresión lineal simple
+
+```{r tabla-simple, results='asis'}
+tabla_tex(simple[, -1], "Regresión lineal simple de la demanda sobre la temperatura", "simple",
+          nombres = c("Término", "Estimación", "E.E.", "$t$", "Valor $p$", "IC 95 % inf.", "IC 95 % sup."),
+          digitos = c(0, 3, 3, 2, 4, 3, 3))
+```
+
+La Tabla \ref{tab:simple} indica que cada grado adicional de temperatura se asocia con `r num(pend$b1_lm, 2)` bicicletas más por hora, con un intervalo de confianza estrecho. Como predice la teoría, la pendiente coincide con $\operatorname{Cov}(x,y)/\operatorname{Var}(x) =$ `r num(pend$b1_cov_var, 2)` y el $R^2 =$ `r num(pend$R2_lm, 4)` es igual a $r_{xy}^2$: en la regresión simple, la correlación determina por completo la bondad de ajuste. Sin embargo, la temperatura sola explica menos de un tercio de la variabilidad.
+
+```{r fig-simple, results='asis'}
+figura_tex("03_regresion_simple", "Recta de MCO y suavizado LOESS de la demanda sobre la temperatura",
+           "rsimple", ancho = 0.78,
+           nota = paste0(NOTA_FIGURA, " Línea roja: recta de MCO con banda de confianza; línea azul punteada: suavizado LOESS."))
+```
+
+La Figura \ref{fig:rsimple} muestra que la recta sobrestima la demanda con temperaturas extremas y la subestima en el rango templado: el suavizado LOESS se curva hacia abajo por encima de 30 °C. La relación no es lineal, lo que se aborda en la sección \ref{nolineal-res}.
+
+### Regresión múltiple y colinealidad
+
+La especificación múltiple incluye la temperatura, la humedad, el viento, la visibilidad (km), la radiación solar, la lluvia y la nieve transformadas, la estación, los indicadores de festivo y fin de semana, y la hora como factor. Para exhibir el problema de colinealidad se ajustó además una versión que añade el punto de rocío.
+
+```{r tabla-vif, results='asis'}
+tabla_tex(vif_seoul, "Factores de inflación de varianza con y sin punto de rocío", "vif",
+          nombres = c("Variable", "VIF con punto de rocío", "VIF sin punto de rocío"),
+          digitos = c(0, 2, 2),
+          nota = paste0(NOTA_TABLA, " Para factores se reporta $(\\mathrm{GVIF}^{1/(2gl)})^2$, comparable con el VIF de una variable continua (Fox \\& Monette, 1992)."))
+```
+
+```{r tabla-boston, results='asis'}
+tabla_tex(contraste, "Contraste de la colinealidad en Seúl con el caso clásico de Boston", "boston",
+          nombres = c("Caso", "n", "VIF máx.", "Variable", "VIF > 10", "$R^2$ aj.", "$r$ del par crítico"),
+          digitos = c(0, 0, 2, 0, 0, 4, 3), anchos = c("3.4cm", NA, NA, "3cm", NA, NA, "1.8cm"),
+          nota = "Elaboración propia con datos de Sathishkumar y Cho (2020) y Harrison y Rubinfeld (1978).")
+```
+
+Las Tablas \ref{tab:vif} y \ref{tab:boston} contrastan dos tipos de colinealidad. En *Boston*, `tax` y `rad` tienen una correlación de `r num(contraste$cor_par_critico[1], 3)` y el VIF máximo es `r num(contraste$VIF_maximo[1], 2)`: una colinealidad **empírica y moderada**, por debajo del umbral convencional de 10. En Seúl, con el punto de rocío, la colinealidad es **casi estructural**: su VIF llega a `r num(contraste$VIF_maximo[2], 1)` y arrastra a la temperatura y a la humedad por encima de 10. Al retirarlo, el VIF máximo baja a `r num(contraste$VIF_maximo[3], 2)` y el $R^2$ ajustado prácticamente no cambia (`r num(contraste$R2_ajustado[2], 4)` frente a `r num(contraste$R2_ajustado[3], 4)`).
+
+```{r fig-vif, results='asis'}
+figura_tex("03_vif_comparacion", "Factores de inflación de varianza en Boston y en Seúl con y sin punto de rocío",
+           "vifcomp", ancho = 1,
+           nota = paste0(NOTA_FIGURA, " Eje horizontal en escala logarítmica; líneas en VIF = 5 (punteada) y VIF = 10 (discontinua)."))
+```
+
+```{r tabla-efectocol, results='asis'}
+tabla_tex(efecto_col, "Efecto de la colinealidad sobre los coeficientes de temperatura, punto de rocío y humedad",
+          "efectocol", nombres = c("Modelo", "Término", "Estimación", "E.E.", "$t$", "Valor $p$"),
+          digitos = c(0, 0, 3, 3, 2, 4))
+```
+
+La Tabla \ref{tab:efectocol} muestra la consecuencia práctica: con el punto de rocío, el error estándar de la temperatura se multiplica por `r num(se_temp_con / se_temp_sin, 1)` (aproximadamente $\sqrt{\mathrm{VIF}}$) y el punto de rocío no resulta significativo, aunque físicamente esté relacionado con la demanda. La variable no aporta información nueva; sólo infla la varianza de los estimadores. Por ello **se excluye** de la especificación múltiple, decisión que la Figura \ref{fig:vifcomp} hace visible.
+
+```{r tabla-multiple, results='asis'}
+cm <- subset(coef_mult, !grepl("^hora_f", termino))
+tabla_tex(cm[, -1], "Regresión lineal múltiple por MCO (sin los coeficientes de la hora)", "multiple",
+          nombres = c("Término", "Estimación", "E.E.", "$t$", "Valor $p$"), digitos = c(0, 3, 3, 2, 4),
+          nota = paste0(NOTA_TABLA, " Se omiten los 23 coeficientes del factor hora (categoría de referencia: 0 h); están en \\texttt{03\\_coeficientes\\_multiple.csv}. Estación de referencia: invierno."))
+```
+
+La Tabla \ref{tab:multiple} presenta los coeficientes del modelo múltiple. Manteniendo constantes las demás variables, cada grado de temperatura agrega `r num(coef_m("Temperature"), 1)` bicicletas por hora; cada punto de humedad resta `r num(abs(coef_m("Humidity")), 1)`; la lluvia tiene el efecto negativo más fuerte (`r num(coef_m("log_lluvia"), 1)` por unidad de $\log(1+\text{mm})$), y los días festivos y los fines de semana reducen la demanda en `r num(abs(coef_m("festivo")), 0)` y `r num(abs(coef_m("fin_semana")), 0)` bicicletas, respectivamente, lo que confirma el peso de los traslados laborales. Los signos coinciden con la evidencia de Gebhart y Noland (2014) para Washington, D. C.
+
+### Prueba de Breusch-Pagan
+
+```{r tabla-bp, results='asis'}
+tabla_tex(bp, "Prueba de Breusch-Pagan (Koenker) para distintos modelos", "bp",
+          nombres = c("Modelo", "Estadístico LM", "gl", "Valor $p$"), digitos = c(0, 2, 0, 4))
+```
+
+La Tabla \ref{tab:bp} presenta el estadístico $LM = nR^2_{aux}$ calculado con `lmtest::bptest()` y con la implementación propia (Fragmento 2), que coinciden exactamente. Para el modelo en escala original, $LM =$ `r num(bp_ols$estadistico_LM, 1)` con `r bp_ols$gl` grados de libertad (`r pv(bp_ols$p_valor)`), por lo que se rechaza con contundencia la homocedasticidad.
+
+```{r fig-resid, results='asis'}
+figura_tex("03_residuos_vs_ajustados_mco", "Residuos frente a valores ajustados del modelo múltiple por MCO",
+           "residuos", ancho = 0.78,
+           nota = paste0(NOTA_FIGURA, " La curva azul suaviza el valor absoluto de los residuos."))
+```
+
+La Figura \ref{fig:residuos} muestra la forma de embudo característica: la dispersión de los residuos crece con el valor ajustado, como sucede en los conteos, cuya varianza aumenta con la media. Además, aparecen predicciones negativas, imposibles para una renta.
+
+### Transformación de Box-Cox
+
+```{r tabla-boxcox, results='asis'}
+tabla_tex(boxcox, "Estimación de máxima verosimilitud del parámetro de Box-Cox", "boxcox",
+          nombres = c("$\\lambda$ óptimo", "IC 95 % inf.", "IC 95 % sup.", "Transformación elegida"),
+          digitos = 2)
+```
+
+```{r fig-boxcox, results='asis'}
+figura_tex("03_boxcox", "Perfil de log-verosimilitud de Box-Cox", "fboxcox", ancho = 0.72,
+           nota = paste0(NOTA_FIGURA, " Línea roja: $\\lambda$ óptimo; líneas punteadas: logaritmo (0), raíz (0.5) y sin transformación (1)."))
+```
+
+```{r tabla-transf, results='asis'}
+tabla_tex(transf, "Comparación de transformaciones de la respuesta", "transf",
+          nombres = c("Transformación", "BP (LM)", "Valor $p$", "$R^2$ aj. (escala transf.)", "RMSE prueba", "MAE prueba"),
+          digitos = c(0, 1, 4, 4, 2, 2), cols_p = "BP_p_valor",
+          nota = paste0(NOTA_TABLA, " El RMSE y el MAE se calculan en la escala original (bicicletas por hora), retransformando las predicciones."))
+```
+
+El perfil de la Figura \ref{fig:fboxcox} alcanza su máximo en $\lambda =$ `r num(boxcox$lambda_optimo, 2)`, entre el logaritmo y la raíz (Tabla \ref{tab:boxcox}). La Tabla \ref{tab:transf} compara las candidatas y sustenta la elección de la **raíz cuadrada** por tres razones: (i) es la transformación estabilizadora clásica para conteos, pues si $\operatorname{Var}(Y)\propto E(Y)$ entonces $\operatorname{Var}(\sqrt Y)$ es aproximadamente constante; (ii) logra el menor RMSE de prueba en la escala original (`r num(transf$RMSE_prueba_escala_original[2], 1)` bicicletas por hora), que es la escala relevante para la operación; y (iii) es más fácil de interpretar y retransformar que $\lambda =$ `r num(boxcox$lambda_optimo, 2)`. La raíz reduce el estadístico de Breusch-Pagan de `r num(bp_ols$estadistico_LM, 0)` a `r num(bp_sqrt$estadistico_LM, 0)`, aunque no lo elimina: con `r ent(n_ent)` observaciones, la prueba detecta incluso desviaciones pequeñas.
+
+### Mínimos Cuadrados Ponderados
+
+La función de varianza se estimó con el procedimiento factible (FGLS): se regresó $\log\hat\varepsilon_i^2$ sobre los mismos regresores y se usaron los pesos $w_i = 1/\exp(X_i\hat\gamma)$, que garantizan positividad. Las horas de alta demanda, más ruidosas, reciben menos peso.
+
+```{r tabla-wls, results='asis'}
+tabla_tex(se_comp, "Coeficientes y errores estándar: MCO clásico, MCO con HC3 y WLS", "wls",
+          nombres = c("Término", "$\\hat\\beta$ MCO", "E.E. MCO", "E.E. HC3", "$\\hat\\beta$ WLS", "E.E. WLS", "HC3 / clásico"),
+          digitos = c(0, 3, 3, 3, 3, 3, 3))
+```
+
+La Tabla \ref{tab:wls} muestra que los errores estándar de WLS son, en promedio, `r num(100 * (1 - mean(ratio_wls)), 0)` % menores que los de MCO, lo que refleja la mayor eficiencia del estimador ponderado. Los errores HC3 (White, 1980; Long & Ervin, 2000) difieren de los clásicos hasta en un `r num(100 * max(abs(se_comp$razon_se_HC3_vs_clasico - 1)), 0)` %; corrigen la inferencia de MCO sin modificar los coeficientes. Algunos coeficientes cambian de forma apreciable con WLS (por ejemplo, el de fin de semana), porque el estimador ponderado da más peso a las horas de baja demanda.
+
+```{r fig-wls, results='asis'}
+figura_tex("03_residuos_wls", "Residuos ponderados frente a valores ajustados del modelo WLS", "fwls",
+           ancho = 0.78)
+```
+
+En la Figura \ref{fig:fwls}, los residuos ponderados $\sqrt{w_i}\,\hat\varepsilon_i$ tienen una dispersión mucho más homogénea que en la Figura \ref{fig:residuos}, y el estadístico de Breusch-Pagan baja a `r num(bp_wls$estadistico_LM, 0)`.
+
+```{r tabla-desemp03, results='asis'}
+tabla_tex(desemp03, "Desempeño fuera de muestra de los modelos clásicos", "desemp03",
+          nombres = c("Modelo", "Parám.", "$R^2$ aj. (entr.)", "RMSE prueba", "MAE prueba", "$R^2$ prueba", "Pred. $<0$"),
+          digitos = c(0, 0, 4, 2, 2, 4, 0), anchos = c("4.6cm", NA, NA, NA, NA, NA, NA))
+```
+
+La Tabla \ref{tab:desemp03} aclara el papel de cada corrección. WLS mejora la eficiencia de la inferencia, pero no necesariamente el error cuadrático de predicción: su RMSE de prueba (`r num(desemp03$RMSE_prueba[3], 1)`) es ligeramente mayor que el de MCO (`r num(desemp03$RMSE_prueba[2], 1)`), porque pondera menos las horas de alta demanda, justamente donde el RMSE castiga más. Su $R^2$ es ponderado y no es comparable con el de MCO. El modelo en escala raíz es el mejor predictor clásico (RMSE de `r num(desemp03$RMSE_prueba[4], 1)`) y nunca produce predicciones negativas, mientras que MCO produce `r desemp03$pred_negativas_prueba[2]` en el conjunto de prueba.
+
+## Regresión polinómica y *splines* con validación cruzada {#nolineal-res}
+
+Se modeló $\sqrt y$ en función de la temperatura con polinomios ortogonales de grado 1 a 10, B-*splines* cúbicos con 3 a 20 grados de libertad y *splines* naturales con 1 a 20. Los nodos frontera se fijaron en el rango completo de la temperatura para que ningún pliegue extrapole.
+
+```{r fig-cvtemp, results='asis'}
+figura_tex("04_cv_temperatura", "Error de validación cruzada (10 pliegues) según la complejidad del modelo",
+           "cvtemp", ancho = 1,
+           nota = paste0(NOTA_FIGURA, " Las barras indican $\\pm$1 error estándar; respuesta en escala $\\sqrt{y}$."))
+```
+
+```{r tabla-seltemp, results='asis'}
+tabla_tex(sel_temp, "Parámetros con mínimo error de validación cruzada y con la regla 1-SE", "seltemp",
+          nombres = c("Familia", "Parámetro", "Mínimo de CV", "Regla 1-SE", "RMSE CV (1-SE)"),
+          digitos = c(0, 0, 0, 0, 4))
+```
+
+La Figura \ref{fig:cvtemp} muestra una caída fuerte del error al pasar del modelo lineal a grado o df igual a 3, y después una meseta. Según la Tabla \ref{tab:seltemp}, el mínimo absoluto ocurre en grado `r sel_temp$valor_min_cv[1]` (polinomio) y df = `r sel_temp$valor_min_cv[2]` (B-*spline*), pero las mejoras respecto de grado o df igual a 3 son menores que un error estándar, por lo que la regla 1-SE elige el modelo más parsimonioso. Un B-*spline* cúbico con df = 3 no tiene nodos interiores y genera exactamente el mismo espacio que un polinomio cúbico; por eso ambos producen el mismo error.
+
+```{r tabla-anovapoly, results='asis'}
+tabla_tex(anova_poly, "Pruebas F secuenciales para polinomios anidados de la temperatura", "anovapoly",
+          nombres = c("Grado", "gl residual", "SCR", "$F$", "Valor $p$"), digitos = c(0, 0, 1, 3, 4))
+```
+
+Las pruebas F de la Tabla \ref{tab:anovapoly} coinciden con la validación cruzada: los términos cuadrático y cúbico son altamente significativos, mientras que a partir del grado 4 las mejoras son marginales (con $n$ grande, incluso efectos minúsculos pueden resultar significativos, por lo que la decisión se apoya en la CV).
+
+```{r fig-curvas, results='asis'}
+figura_tex("04_curvas_temperatura", "Ajustes no lineales de la raíz de la demanda sobre la temperatura",
+           "curvas", ancho = 0.8)
+```
+
+En la Figura \ref{fig:curvas}, las tres curvas seleccionadas son casi indistinguibles en el rango central y difieren de la recta en los extremos: capturan el aumento de la demanda hasta cerca de 25 °C y su descenso con calor extremo.
+
+```{r tabla-cvhora, results='asis'}
+ch <- cv_hora[cv_hora$modelo %in% c(paste0("ns hora df ", c(3, 5, 7, 9, 12, 15, 20)), "factor hora (23 gl)"), ]
+tabla_tex(ch, "Error de validación cruzada para la hora: spline natural frente a factor", "cvhora",
+          nombres = c("Modelo", "RMSE CV", "E.E."), digitos = 4,
+          nota = paste0(NOTA_TABLA, " Se muestra una selección de valores; la tabla completa está en \\texttt{04\\_cv\\_hora.csv}."))
+```
+
+```{r fig-sphora, results='asis'}
+figura_tex("04_spline_hora", "Spline natural seleccionado para la hora del día", "sphora", ancho = 0.75,
+           nota = paste0(NOTA_FIGURA, " Los puntos rojos son la media observada de $\\sqrt{y}$ por hora."))
+```
+
+Para la hora, la regla 1-SE eligió un *spline* natural con df = `r mod04$df_hora` (Tabla \ref{tab:cvhora}), cuyo error es comparable al del factor de 24 niveles con menos de la mitad de parámetros. La Figura \ref{fig:sphora} muestra que reproduce bien los dos picos diarios. Como la hora sólo toma 24 valores enteros, los nodos se colocaron de forma equiespaciada y no en cuantiles, que se repetirían.
+
+```{r tabla-comp04, results='asis'}
+tabla_tex(comp04, "Comparación de modelos aditivos completos", "comp04",
+          nombres = c("Modelo", "RMSE CV", "E.E. CV", "Parám.", "AIC", "RMSE ($\\sqrt{y}$)", "RMSE (orig.)", "$R^2$ (orig.)"),
+          digitos = c(0, 3, 3, 0, 1, 3, 2, 4), anchos = c("3.8cm", NA, NA, NA, NA, NA, NA, NA),
+          tamano = "\\footnotesize")
+```
+
+```{r tabla-anova04, results='asis'}
+tabla_tex(anova04, "Prueba F: temperatura lineal frente a spline natural en el modelo completo", "anova04",
+          nombres = c("Modelo", "gl residual", "SCR", "$F$", "Valor $p$"), digitos = c(0, 0, 1, 2, 4))
+```
+
+Al incorporar el resto de las covariables (Tabla \ref{tab:comp04}), sustituir el término lineal de la temperatura por un *spline* reduce el RMSE de prueba de `r num(comp04$RMSE_prueba_original[1], 1)` a `r num(comp04$RMSE_prueba_original[4], 1)` bicicletas por hora y eleva el $R^2$ de prueba de `r num(comp04$R2_prueba_original[1], 3)` a `r num(comp04$R2_prueba_original[4], 3)`; la prueba F de la Tabla \ref{tab:anova04} confirma que la mejora es significativa (`r pv(anova04$p_valor[2])`). El modelo con *spline* también en la hora usa `r comp04$n_parametros[5]` parámetros en lugar de `r comp04$n_parametros[4]`, a cambio de un aumento pequeño del error: es una alternativa más parsimoniosa con desempeño comparable.
+
+## Regresión penalizada
+
+Se construyó una matriz de diseño de `r length(mod05$b_mco) - 1` columnas estandarizadas con la media y la desviación estándar del entrenamiento. En esta etapa **se incluyó a propósito el punto de rocío**, para observar cómo lo trata cada método, y se excluyó el mes por ser función exacta de la estación. $\lambda$ se eligió con `cv.glmnet` sobre los mismos 10 pliegues.
+
+```{r fig-cv05, results='asis'}
+figura_tex("05_curvas_cv", "Curvas de validación cruzada de los cuatro métodos penalizados", "cv05", ancho = 0.95,
+           nota = paste0(NOTA_FIGURA, " Líneas verticales: $\\lambda_{\\min}$ (izquierda) y $\\lambda_{1SE}$ (derecha); en la parte superior, número de coeficientes distintos de cero."))
+```
+
+La Figura \ref{fig:cv05} muestra que el error de CV es prácticamente plano para valores pequeños de $\lambda$ y sólo crece cuando la penalización es fuerte. En Ridge, el número de coeficientes se mantiene en `r res05$coef_no_nulos[1]` en toda la trayectoria; en los métodos $L_1$ disminuye conforme aumenta $\lambda$.
+
+```{r fig-tray05, results='asis'}
+figura_tex("05_trayectorias_coeficientes", "Trayectorias de los coeficientes en función de $\\log\\lambda$", "tray05",
+           ancho = 0.95)
+```
+
+En la Figura \ref{fig:tray05}, Ridge contrae los coeficientes de forma gradual y simultánea, mientras que Lasso, Lasso adaptativo y Garrote los anulan de forma secuencial; en el Garrote, la trayectoria corresponde a los factores $c_j$, que parten de cero y alcanzan valores cercanos a 1 (el MCO) cuando $\lambda\to0$.
+
+```{r tabla-res05, results='asis'}
+tabla_tex(res05[, c("modelo", "criterio", "lambda", "cv_mse", "cv_se", "coef_no_nulos", "RMSE_prueba_sqrt", "RMSE_prueba_original", "R2_prueba_original")],
+          "Selección de lambda, error de validación y desempeño en prueba", "res05",
+          nombres = c("Modelo", "Criterio", "$\\lambda$", "MSE CV", "E.E. CV", "Coef. $\\neq0$", "RMSE ($\\sqrt{y}$)", "RMSE (orig.)", "$R^2$ (orig.)"),
+          digitos = c(0, 0, 4, 3, 3, 0, 3, 2, 4), anchos = c("2.6cm", NA, NA, NA, NA, NA, NA, NA, NA),
+          tamano = "\\footnotesize")
+```
+
+```{r tabla-elim05, results='asis'}
+tabla_tex(elim05, "Variables anuladas por los métodos de selección con lambda.1se", "elim05",
+          nombres = c("Modelo", "Variables anuladas"), anchos = c("4cm", "11cm"))
+```
+
+```{r tabla-coef05, results='asis'}
+tabla_tex(coef05, "Coeficientes de las variables meteorológicas en unidades originales (lambda.min)", "coef05",
+          nombres = c("Término", "MCO", "Ridge", "Garrote", "Lasso", "Lasso adapt."), digitos = 4,
+          nota = paste0(NOTA_TABLA, " Respuesta en escala $\\sqrt{y}$; coeficientes por unidad original del predictor."))
+```
+
+```{r fig-coef05, results='asis'}
+figura_tex("05_comparacion_coeficientes", "Coeficientes estandarizados por método de estimación (lambda.min)",
+           "coef05f", ancho = 0.85)
+```
+
+Según la Tabla \ref{tab:res05}, con $\lambda_{\min}$ los cuatro métodos predicen prácticamente igual que MCO (RMSE de prueba entre `r num(min(res05$RMSE_prueba_original[res05$criterio != "lambda.1se"]), 1)` y `r num(max(res05$RMSE_prueba_original[res05$criterio != "lambda.1se"]), 1)`). La razón es que la muestra es grande ($n=$ `r ent(n_ent)`) en relación con los `r res05$coef_no_nulos[1]` coeficientes ($n/p\approx$ `r ent(round(n_ent / res05$coef_no_nulos[1]))`), de modo que la varianza de MCO ya es baja y la penalización óptima es pequeña (James et al., 2021). La diferencia está en la **estructura** del modelo. Con $\lambda_{1SE}$, el Lasso retiene `r r05("Lasso", "lambda.1se")$coef_no_nulos` coeficientes, el Lasso adaptativo `r r05("Lasso adaptativo", "lambda.1se")$coef_no_nulos` y el Garrote `r r05("Garrote no negativo", "lambda.1se")$coef_no_nulos`, con un aumento del RMSE menor a `r ent(ceiling(max(res05$RMSE_prueba_original[res05$criterio == "lambda.1se" & res05$modelo != "Ridge"]) - res05$RMSE_prueba_original[1]))` bicicletas por hora.
+
+La Tabla \ref{tab:elim05} aporta la evidencia más interesante: el **punto de rocío es anulado** con $\lambda_{1SE}$ por `r sum(rocio_anulado)` de los 3 métodos de selección (`r paste(elim05$modelo[rocio_anulado], collapse = ", ")`), lo que coincide, por un camino completamente distinto, con la decisión tomada a partir del VIF. Ridge, en cambio, conserva ambos y reparte el efecto entre temperatura y punto de rocío (Tabla \ref{tab:coef05} y Figura \ref{fig:coef05f}), comportamiento típico de la penalización $L_2$ ante predictores correlacionados (Hoerl & Kennard, 1970). Además del punto de rocío, los métodos de selección anulan variables cuyo efecto es débil una vez controladas las demás y algunos niveles del factor hora con efecto similar al de la categoría de referencia. El Lasso adaptativo y el Garrote anulan más variables que el Lasso, en línea con su mayor capacidad de selección (Zou, 2006; Breiman, 1995).
+
+## Modelos lineales generalizados: Newton-Raphson, logística y Poisson {#glm-res}
+
+### Diagnóstico de separación
+
+```{r tabla-sep, results='asis'}
+s6 <- subset(sep06, separacion == "SI" | variable != "hora_f")
+tabla_tex(s6, "Diagnóstico de separación de la alerta de saturación por categoría", "separacion",
+          nombres = c("Variable", "Nivel", "n", "Eventos", "Tasa", "Separación"),
+          digitos = c(0, 0, 0, 0, 4, 0),
+          nota = paste0(NOTA_TABLA, " Para la hora sólo se muestran los niveles sin eventos."))
+```
+
+La Tabla \ref{tab:separacion} muestra que en invierno nunca se alcanza el umbral, que ninguna hora con nieve presenta la alerta y que varias horas de la madrugada tampoco tienen eventos. Con esas variables como predictores, la verosimilitud logística no tiene máximo finito y los coeficientes divergen (Albert & Anderson, 1984). Por ello, la logística **excluye** la estación (la temperatura captura el ciclo anual de forma continua), la nieve y el factor hora, que se sustituye por senos y cosenos de $2\pi h/24$ y $4\pi h/24$.
+
+### Regresión logística estimada con Newton-Raphson
+
+```{r tabla-logit, results='asis'}
+lg <- logit06[, c("termino", "beta_newton_raphson", "beta_glm", "dif_absoluta",
+                  "se_newton_raphson", "p_valor", "odds_ratio", "OR_ic95_inf", "OR_ic95_sup")]
+tabla_tex(lg, "Regresión logística: Newton-Raphson propio frente a glm()", "logit",
+          nombres = c("Término", "$\\hat\\beta$ NR", "$\\hat\\beta$ glm", "|Diferencia|", "E.E.", "Valor $p$", "RM", "IC 95 % inf.", "IC 95 % sup."),
+          digitos = c(0, 5, 5, 2, 4, 4, 3, 3, 3),
+          nota = paste0(NOTA_TABLA, " RM: razón de momios, $e^{\\hat\\beta}$."))
+```
+
+```{r tabla-verif, results='asis'}
+tabla_tex(verif06, "Verificación numérica de Newton-Raphson frente a glm()", "verif",
+          nombres = c("Modelo", "Iter. NR", "Iter. IRLS", "$\\ell$ NR", "$\\ell$ glm", "Máx. dif. $\\hat\\beta$", "Máx. dif. E.E.", "$\\lVert U\\rVert$ final"),
+          digitos = c(0, 0, 0, 4, 4, 2, 2, 2))
+```
+
+La Tabla \ref{tab:logit} compara cada coeficiente del algoritmo propio con el de `glm()`: las diferencias son del orden de la precisión de máquina, y los errores estándar, obtenidos de $(X^\top\hat WX)^{-1}$, también coinciden. La Tabla \ref{tab:verif} resume la verificación: Newton-Raphson converge en `r verif06$iteraciones_NR[1]` iteraciones para la logística y en `r verif06$iteraciones_NR[2]` para Poisson, alcanza la misma log-verosimilitud que `glm()` y termina con un gradiente prácticamente nulo.
+
+En términos sustantivos, manteniendo lo demás constante, cada grado adicional multiplica la razón de momios de saturación por `r num(or_logit("Temperature"), 3)` (un aumento de `r num(100 * (or_logit("Temperature") - 1), 1)` %), cada punto de humedad la multiplica por `r num(or_logit("Humidity"), 3)` y la lluvia la reduce drásticamente. Los fines de semana tienen menor probabilidad de alerta (RM = `r num(or_logit("fin_semana"), 3)`, `r pv(p_logit("fin_semana"))`), mientras que el efecto del día festivo `r if (p_logit("festivo") < 0.05) "también es significativo" else "no es significativo una vez controlado el resto"` (`r pv(p_logit("festivo"))`).
+
+```{r tabla-hist, results='asis'}
+tabla_tex(hist06, "Historia de convergencia de Newton-Raphson en la regresión logística", "hist",
+          nombres = c("Iteración", "Log-verosimilitud", "$\\lVert U\\rVert$", "máx $|\\Delta\\beta|$", "Reducciones del paso"),
+          digitos = c(0, 6, 3, 3, 0))
+```
+
+```{r fig-conv, results='asis'}
+figura_tex("06_convergencia_newton_logistica", "Convergencia de Newton-Raphson en la regresión logística",
+           "conv", ancho = 0.9)
+```
+
+La Tabla \ref{tab:hist} y la Figura \ref{fig:conv} muestran el comportamiento característico del método: durante las primeras iteraciones la log-verosimilitud aumenta rápidamente, y cerca del óptimo la convergencia es cuadrática; el tamaño del paso cae de cerca de $10^{-1}$ a $10^{-4}$, $10^{-8}$ y $10^{-14}$ en iteraciones consecutivas. En ninguna iteración fue necesario reducir el paso.
+
+La función `glm()` emite la advertencia *fitted probabilities numerically 0 or 1* porque `r extremas06$n_prob_menor_1e8` horas de entrenamiento con lluvia intensa (entre `r num(extremas06$min_lluvia_mm_en_esas_horas, 1)` y `r num(extremas06$max_lluvia_mm_en_esas_horas, 1)` mm) tienen probabilidad ajustada menor que $10^{-8}$. No se trata de separación: el máximo es finito, el gradiente final es prácticamente cero, los errores estándar son finitos y el coeficiente más grande en valor absoluto es `r num(extremas06$max_abs_coeficiente, 2)`. La advertencia se captura y se documenta en el repositorio.
+
+```{r tabla-clasif, results='asis'}
+tabla_tex(clasif06, "Desempeño de clasificación de la regresión logística en el conjunto de prueba", "clasif",
+          nombres = c("Umbral", "VP", "FP", "VN", "FN", "Exactitud", "Sensib.", "Especif.", "Precisión", "AUC", "Log-loss"),
+          digitos = c(3, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3))
+```
+
+```{r fig-roc, results='asis'}
+figura_tex("06_roc_logistica", "Curva ROC de la regresión logística en el conjunto de prueba", "roc", ancho = 0.55)
+```
+
+La curva ROC de la Figura \ref{fig:roc} se mantiene muy por encima de la diagonal, con un AUC de `r num(clasif06$AUC[1], 3)`: en `r num(100 * clasif06$AUC[1], 1)` % de los pares formados por una hora con alerta y otra sin ella, el modelo asigna mayor probabilidad a la primera (Hanley & McNeil, 1982). La Tabla \ref{tab:clasif} muestra el efecto del umbral: con 0.5 la especificidad es alta (`r num(clasif06$especificidad[1], 3)`), pero se detecta sólo el `r num(100 * clasif06$sensibilidad[1], 1)` % de las alertas; con un umbral igual a la prevalencia de entrenamiento (`r num(clasif06$umbral[2], 3)`), la sensibilidad sube a `r num(100 * clasif06$sensibilidad[2], 1)` % a cambio de más falsas alarmas. Para un operador, dejar de reforzar una hora saturada suele ser más costoso que una falsa alarma, por lo que el segundo umbral es preferible.
+
+### Regresión de Poisson y diagnóstico de equidispersión
+
+El modelo de Poisson con liga logarítmica incluye todas las variables de la especificación múltiple; aquí no hay separación, porque la renta es positiva en todas las horas. Newton-Raphson vuelve a reproducir a `glm()` (Tabla \ref{tab:verif}).
+
+```{r tabla-equi, results='asis'}
+eq <- data.frame(
+  indicador = c("Media de y", "Varianza de y", "Varianza / media",
+                "$\\chi^2$ de Pearson", "gl residuales", "$\\hat\\phi$ (Pearson)",
+                "Devianza / gl", "$\\hat\\alpha$ de Cameron-Trivedi", "E.E. de $\\hat\\alpha$",
+                "$t$ de Cameron-Trivedi", "Valor $p$ unilateral"),
+  valor = c(equi06$media_y, equi06$varianza_y, equi06$razon_var_media,
+            equi06$chi2_pearson, equi06$gl_residual, equi06$phi_pearson,
+            equi06$phi_devianza, equi06$alpha, equi06$error_estandar,
+            equi06$estadistico_t, equi06$p_valor_unilateral))
+eq$valor_txt <- c(fmt(eq$valor[1:10], 3), pv(eq$valor[11]))
+tabla_tex(eq[, c("indicador", "valor_txt")], "Diagnóstico de equidispersión del modelo de Poisson", "equi",
+          nombres = c("Indicador", "Valor"), sin_escapar = c("indicador", "valor_txt"))
+```
+
+La Tabla \ref{tab:equi} rechaza con contundencia el supuesto $E(Y\mid X)=\operatorname{Var}(Y\mid X)$: la razón de dispersión de Pearson es $\hat\phi =$ `r num(equi06$phi_pearson, 1)`, cuando debería ser cercana a 1, y la prueba de Cameron y Trivedi (1990) estima $\hat\alpha =$ `r num(equi06$alpha, 4)` (`r pv(equi06$p_valor_unilateral)`). En consecuencia, los errores estándar de Poisson están subestimados en un factor cercano a $\sqrt{\hat\phi}\approx$ `r num(sqrt(equi06$phi_pearson), 1)`.
+
+```{r fig-var, results='asis'}
+figura_tex("06_equidispersion_funcion_varianza", "Varianza empírica frente a las funciones de varianza de los modelos de conteo",
+           "funvar", ancho = 0.78,
+           nota = paste0(NOTA_FIGURA, " Cada punto es la media de $(y-\\hat\\mu)^2$ en uno de 30 grupos de $\\hat\\mu$ del modelo de Poisson; ejes en escala logarítmica."))
+```
+
+La Figura \ref{fig:funvar} explica gráficamente la sobredispersión: la varianza empírica queda dos órdenes de magnitud por encima de la recta de Poisson ($\operatorname{Var}=\mu$). En escala logarítmica, la pendiente de los puntos se ubica entre la de quasi-Poisson (pendiente 1, varianza proporcional a la media) y la de la binomial negativa (pendiente cercana a 2 para medias altas): la NB2 describe bien los grupos de media intermedia, pero sobrestima la varianza en los de mayor media, donde los puntos se acercan a la recta de quasi-Poisson. Ninguna de las dos funciones de varianza es exacta, lo que se retoma en la discusión.
+
+```{r tabla-coefc, results='asis'}
+tabla_tex(coefc06, "Coeficientes y errores estándar de los modelos de conteo", "coefconteo",
+          nombres = c("Término", "$\\hat\\beta$ Poisson", "E.E. Poisson", "E.E. quasi-Poisson", "$\\hat\\beta$ NB2", "E.E. NB2"),
+          digitos = 5, nota = paste0(NOTA_TABLA, " Se omiten los coeficientes de la hora y la estación."))
+```
+
+```{r tabla-conteo, results='asis'}
+tabla_tex(conteo06[, c("modelo", "logLik", "AIC", "parametro_dispersion", "RMSE_prueba", "MAE_prueba", "R2_prueba", "p_valor_LR")],
+          "Comparación de los modelos de conteo", "conteo",
+          nombres = c("Modelo", "$\\ell$", "AIC", "Dispersión", "RMSE prueba", "MAE prueba", "$R^2$ prueba", "Valor $p$ LR"),
+          digitos = c(0, 1, 1, 3, 2, 2, 4, 4), cols_p = "p_valor_LR", anchos = c("2.8cm", NA, NA, NA, NA, NA, NA, NA),
+          tamano = "\\footnotesize",
+          nota = paste0(NOTA_TABLA, " Dispersión: $\\phi=1$ (Poisson), $\\hat\\phi$ (quasi-Poisson) o $\\hat\\theta$ (NB2). La prueba LR contrasta Poisson frente a NB2 con la corrección por frontera ($p/2$)."))
+```
+
+La Tabla \ref{tab:coefconteo} muestra que los coeficientes de quasi-Poisson son idénticos a los de Poisson, pero sus errores estándar son unas `r num(sqrt(equi06$phi_pearson), 0)` veces mayores, de modo que los intervalos de confianza se ensanchan en la misma proporción. `r if (length(pierden) > 0) paste0("Con ello dejan de ser significativas al 5 % las variables ", paste0("\\texttt{", esc(pierden), "}", collapse = ", "), ", que bajo Poisson parecían relevantes.") else "Aun así, los efectos meteorológicos y de calendario principales siguen siendo significativos, porque su señal es muy fuerte; la corrección cambia la precisión reportada, no las conclusiones sustantivas."` En la escala multiplicativa, cada grado de temperatura incrementa la renta esperada en `r num(100 * (rb_pois("Temperature") - 1), 1)` % y los días festivos la reducen en `r num(100 * (1 - rb_pois("festivo")), 1)` %.
+
+Según la Tabla \ref{tab:conteo}, la binomial negativa mejora enormemente la verosimilitud (AIC de `r ent(round(conteo06$AIC[3]))` frente a `r ent(round(conteo06$AIC[1]))`; prueba de razón de verosimilitudes con `r pv(conteo06$p_valor_LR[3])`), con $\hat\theta =$ `r num(conteo06$parametro_dispersion[3], 2)`. Sin embargo, su RMSE de prueba es mayor (`r num(conteo06$RMSE_prueba[3], 1)` frente a `r num(conteo06$RMSE_prueba[1], 1)`), porque la NB2 pondera menos las horas de demanda alta y el RMSE castiga precisamente esos errores grandes. La conclusión práctica es que **para inferencia** deben usarse quasi-Poisson o NB2 (errores estándar honestos), mientras que **para predicción puntual** la media del modelo de Poisson es competitiva.
+
+# Discusión e interpretación de resultados {#discusion}
+
+## Comparación global de modelos
+
+La Tabla \ref{tab:global} reúne, en la misma escala (bicicletas por hora) y en el mismo conjunto de prueba, todos los modelos que predicen la renta. Esta comparación sólo es válida porque todos comparten la partición y, en su caso, los pliegues de validación cruzada.
+
+```{r tabla-global, results='asis'}
+glob <- rbind(
+  data.frame(etapa = "Clásica (03)", modelo = desemp03$modelo, RMSE = desemp03$RMSE_prueba, R2 = desemp03$R2_prueba),
+  data.frame(etapa = "No lineal (04)", modelo = comp04$modelo, RMSE = comp04$RMSE_prueba_original, R2 = comp04$R2_prueba_original),
+  data.frame(etapa = "Penalizada (05)",
+             modelo = ifelse(res05$modelo == "MCO", "MCO con punto de rocío (36 columnas)",
+                             paste(res05$modelo, res05$criterio)),
+             RMSE = res05$RMSE_prueba_original, R2 = res05$R2_prueba_original),
+  data.frame(etapa = "GLM (06)", modelo = conteo06$modelo[c(1, 3)], RMSE = conteo06$RMSE_prueba[c(1, 3)],
+             R2 = conteo06$R2_prueba[c(1, 3)])
+)
+glob <- glob[order(glob$RMSE), ]
+glob$modelo <- trimws(glob$modelo)
+tabla_tex(glob, "Comparación global del error de prueba de todos los modelos de la renta", "global",
+          nombres = c("Etapa", "Modelo", "RMSE prueba", "$R^2$ prueba"), digitos = c(0, 0, 2, 4),
+          nota = paste0(NOTA_TABLA, " Ordenada de menor a mayor RMSE; las predicciones en escala $\\sqrt{y}$ se retransformaron al cuadrado."))
+```
+
+El mejor desempeño corresponde a los modelos aditivos en escala $\sqrt y$ con un término no lineal en la temperatura (RMSE cercano a `r num(min(glob$RMSE), 0)`, $R^2$ de prueba de `r num(max(glob$R2), 3)`), seguidos del modelo de Poisson (`r num(conteo06$RMSE_prueba[1], 1)`). El orden revela tres lecciones. Primero, **corregir la forma funcional** (no linealidad y escala) aporta mucho más que regularizar: el paso de la regresión simple al modelo múltiple redujo el RMSE en `r ent(round(desemp03$RMSE_prueba[1] - desemp03$RMSE_prueba[2]))` bicicletas, la escala raíz en otras `r ent(round(desemp03$RMSE_prueba[2] - desemp03$RMSE_prueba[4]))` y el *spline* en `r ent(round(comp04$RMSE_prueba_original[1] - comp04$RMSE_prueba_original[4]))` más, mientras que la penalización no mejoró a MCO. Segundo, el modelo de Poisson, con liga logarítmica, captura efectos multiplicativos (por ejemplo, la lluvia reduce más la demanda en horas pico que en la madrugada), lo que explica que supere a MCO en escala original sin ningún término no lineal. Tercero, los modelos que respetan la naturaleza de conteo de la respuesta no producen predicciones negativas.
+
+## Coherencia entre métodos
+
+Un resultado notable es la convergencia de métodos independientes hacia las mismas conclusiones:
+
+* **Colinealidad del punto de rocío.** El último eigenvalor casi nulo de PCA2 (método no supervisado), el VIF de `r num(contraste$VIF_maximo[2], 0)` (diagnóstico de regresión) y la anulación por `r sum(rocio_anulado)` métodos de selección $L_1$ (regularización) señalan, por tres vías distintas, que el punto de rocío es redundante dada la temperatura y la humedad, lo que concuerda con su relación física (Alduchov & Eskridge, 1996).
+* **Relación media-varianza.** El embudo de los residuos de MCO, el rechazo de Breusch-Pagan, el $\lambda$ de Box-Cox y la sobredispersión de Poisson son manifestaciones del mismo fenómeno. Si $\operatorname{Var}(Y)\propto\mu^{2-2\lambda}$, la transformación $Y^\lambda$ estabiliza la varianza: $\lambda=0.5$ corresponde a $\operatorname{Var}\propto\mu$ (Poisson) y $\lambda=0$, a $\operatorname{Var}\propto\mu^2$. El valor estimado, $\lambda=$ `r num(boxcox$lambda_optimo, 2)`, implica una varianza que crece aproximadamente como $\mu^{`r num(2 - 2 * boxcox$lambda_optimo, 1)`}$, entre ambos extremos, lo que es coherente con que la binomial negativa (término cuadrático) ajuste mucho mejor que Poisson, aunque sobrestime la varianza en las medias altas (Figura \ref{fig:funvar}).
+* **Efectos del clima.** En todos los modelos (MCO, WLS, penalizados, logística y Poisson), la temperatura y la radiación solar aumentan la demanda, mientras que la humedad, la lluvia, los festivos y los fines de semana la reducen. Esta estabilidad de signos ante cambios de especificación y de método refuerza la validez de las conclusiones sustantivas, que coinciden con la literatura sobre clima y uso de bicicletas compartidas (Gebhart & Noland, 2014) y con el análisis original de los datos (Sathishkumar et al., 2020).
+
+## Interpretación de las técnicas
+
+**Covarianza frente a correlación.** El PCA sin escalar no es incorrecto en sentido algebraico, pero responde a una pregunta sin interés práctico (¿qué variable tiene la mayor varianza numérica?). Cuando las variables tienen unidades distintas, la correlación, o el PCA sobre $R$, es la elección adecuada (Jolliffe & Cadima, 2016).
+
+**Heterocedasticidad.** Ninguna corrección eliminó por completo la heterocedasticidad, lo que es esperable con más de cinco mil observaciones, en las que la prueba tiene una potencia muy alta. Lo relevante es la magnitud: la escala raíz redujo el estadístico en `r num(100 * (1 - bp_sqrt$estadistico_LM / bp_ols$estadistico_LM), 0)` % y WLS en `r num(100 * (1 - bp_wls$estadistico_LM / bp_ols$estadistico_LM), 0)` %. Para la inferencia, los errores HC3 ofrecen una alternativa válida sin necesidad de especificar la función de varianza.
+
+**No linealidad y validación cruzada.** La regla 1-SE evitó el sobreajuste: el mínimo de CV en grado `r sel_temp$valor_min_cv[1]` no aporta una mejora distinguible del ruido de la estimación. Las pruebas F, por su parte, tienden a favorecer modelos más complejos cuando $n$ es grande, lo que ilustra por qué la validación cruzada es preferible para elegir la complejidad.
+
+**Regularización.** Que la penalización no mejore la predicción no es un fracaso, sino un resultado esperado cuando $n\gg p$: el beneficio de reducir la varianza es pequeño frente al sesgo que se introduce. Su valor aquí es interpretativo, pues produce modelos más simples y una selección de variables coherente con el diagnóstico de colinealidad.
+
+**Newton-Raphson y separación.** La coincidencia con `glm()` hasta la precisión de máquina valida la implementación. El diagnóstico de separación fue indispensable: de haber incluido la estación, la nieve o el factor hora, el algoritmo no habría convergido o habría reportado coeficientes y errores estándar arbitrariamente grandes.
+
+## Limitaciones
+
+1. **Dependencia temporal.** Las observaciones son horas consecutivas, con autocorrelación evidente. La partición aleatoria es adecuada para comparar especificaciones entre sí, pero sobrestima el desempeño de un pronóstico real, que debería evaluarse con particiones temporales (entrenar con el pasado y validar con el futuro).
+2. **Definición del umbral.** El percentil 80 se calculó con todo el conjunto analítico. Esto afecta sólo la definición del evento, no el ajuste de los modelos, pero en un sistema operativo el umbral debería fijarse con datos históricos.
+3. **Interacciones.** No se modelaron interacciones (por ejemplo, entre lluvia y hora, o entre temperatura y fin de semana), que probablemente mejorarían el ajuste.
+4. **Validez externa.** Los datos corresponden a un solo año y una sola ciudad, y su generalización requiere cautela.
+
+# Conclusiones {#conclusiones}
+
+1. **Se cumplió el objetivo general.** La demanda horaria se modeló con siete familias de métodos, cada una justificada por un problema detectado en los datos y evaluada con la misma partición y los mismos pliegues de validación cruzada, lo que permitió compararlas de forma justa.
+2. **Covarianza y correlación.** La covarianza depende de las unidades; el PCA sobre la matriz de covarianzas quedó dominado por la visibilidad (`r num(100 * pca1$prop_varianza[1], 1)` % de la varianza en una componente) y no describe la estructura de los datos. El PCA sobre la matriz de correlaciones reveló ejes interpretables (humedad atmosférica y día cálido y soleado) y una dependencia lineal casi exacta entre temperatura, humedad y punto de rocío.
+3. **Colinealidad.** A diferencia de *Boston*, donde la colinealidad es moderada (VIF máximo de `r num(contraste$VIF_maximo[1], 1)`), en Seúl el punto de rocío produjo un VIF de `r num(contraste$VIF_maximo[2], 0)` y multiplicó por `r num(se_temp_con / se_temp_sin, 1)` el error estándar de la temperatura. Su exclusión fue respaldada de forma independiente por los métodos de selección.
+4. **Heterocedasticidad.** La prueba de Breusch-Pagan, implementada a mano y verificada con `lmtest`, rechazó la homocedasticidad. La escala $\sqrt y$, respaldada por Box-Cox y por el menor error de prueba, y los Mínimos Cuadrados Ponderados la atenuaron; los errores HC3 permiten una inferencia válida.
+5. **No linealidad.** La validación cruzada con regla 1-SE seleccionó un polinomio de grado `r sel_temp$valor_1se[1]` en la temperatura y un *spline* natural con df = `r mod04$df_hora` en la hora. El modelo aditivo con *spline* fue el de menor error de prueba de todo el proyecto (`r num(min(glob$RMSE), 1)` bicicletas por hora; $R^2$ de prueba de `r num(max(glob$R2), 3)`).
+6. **Regularización.** Con $n/p\approx$ `r ent(round(n_ent / res05$coef_no_nulos[1]))`, la penalización óptima es pequeña y no mejoró la predicción; su aporte fue interpretativo: Lasso, Lasso adaptativo y Garrote simplificaron el modelo con una pérdida mínima de precisión.
+7. **GLM y Newton-Raphson.** El algoritmo programado desde cero reprodujo a `glm()` con precisión de máquina y mostró convergencia cuadrática. La regresión logística, una vez evitadas las variables que causan separación, discriminó las horas de saturación con un AUC de `r num(clasif06$AUC[1], 3)`. El modelo de Poisson está fuertemente sobredisperso ($\hat\phi =$ `r num(equi06$phi_pearson, 1)`), por lo que su inferencia debe basarse en quasi-Poisson o en la binomial negativa.
+
+**Trabajo futuro.** Se proponen tres extensiones: (i) incorporar la dependencia temporal con modelos de series de tiempo o términos autorregresivos y validar con particiones temporales; (ii) modelar interacciones entre clima y calendario, por ejemplo mediante modelos aditivos generalizados; y (iii) comparar estos modelos interpretables con métodos de ensamble, como los evaluados por Sathishkumar et al. (2020), para cuantificar el costo en precisión de la interpretabilidad.
+
+```{=latex}
+\clearpage
+\section*{Referencias}
+\addcontentsline{toc}{section}{Referencias}
+\begin{list}{}{\setlength{\leftmargin}{1.27cm}\setlength{\itemindent}{-1.27cm}\setlength{\itemsep}{5pt}\setlength{\parsep}{0pt}}
+\raggedright
+\item Agresti, A. (2015). \textit{Foundations of linear and generalized linear models}. Wiley.
+\item Albert, A., \& Anderson, J. A. (1984). On the existence of maximum likelihood estimates in logistic regression models. \textit{Biometrika, 71}(1), 1--10. \url{https://doi.org/10.1093/biomet/71.1.1}
+\item Alduchov, O. A., \& Eskridge, R. E. (1996). Improved Magnus form approximation of saturation vapor pressure. \textit{Journal of Applied Meteorology, 35}(4), 601--609. \url{https://doi.org/10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2}
+\item Box, G. E. P., \& Cox, D. R. (1964). An analysis of transformations. \textit{Journal of the Royal Statistical Society: Series B (Methodological), 26}(2), 211--252. \url{https://doi.org/10.1111/j.2517-6161.1964.tb00553.x}
+\item Breiman, L. (1995). Better subset regression using the nonnegative garrote. \textit{Technometrics, 37}(4), 373--384. \url{https://doi.org/10.1080/00401706.1995.10484371}
+\item Breusch, T. S., \& Pagan, A. R. (1979). A simple test for heteroscedasticity and random coefficient variation. \textit{Econometrica, 47}(5), 1287--1294. \url{https://doi.org/10.2307/1911963}
+\item Cameron, A. C., \& Trivedi, P. K. (1990). Regression-based tests for overdispersion in the Poisson model. \textit{Journal of Econometrics, 46}(3), 347--364. \url{https://doi.org/10.1016/0304-4076(90)90014-K}
+\item Cameron, A. C., \& Trivedi, P. K. (2013). \textit{Regression analysis of count data} (2nd ed.). Cambridge University Press. \url{https://doi.org/10.1017/CBO9781139013567}
+\item de Boor, C. (2001). \textit{A practical guide to splines} (Rev. ed.). Springer.
+\item Fawcett, T. (2006). An introduction to ROC analysis. \textit{Pattern Recognition Letters, 27}(8), 861--874. \url{https://doi.org/10.1016/j.patrec.2005.10.010}
+\item Fishman, E. (2016). Bikeshare: A review of recent literature. \textit{Transport Reviews, 36}(1), 92--113. \url{https://doi.org/10.1080/01441647.2015.1033036}
+\item Fox, J., \& Monette, G. (1992). Generalized collinearity diagnostics. \textit{Journal of the American Statistical Association, 87}(417), 178--183. \url{https://doi.org/10.1080/01621459.1992.10475190}
+\item Fox, J., \& Weisberg, S. (2019). \textit{An R companion to applied regression} (3rd ed.). Sage.
+\item Friedman, J., Hastie, T., \& Tibshirani, R. (2010). Regularization paths for generalized linear models via coordinate descent. \textit{Journal of Statistical Software, 33}(1), 1--22. \url{https://doi.org/10.18637/jss.v033.i01}
+\item Gebhart, K., \& Noland, R. B. (2014). The impact of weather conditions on bikeshare trips in Washington, DC. \textit{Transportation, 41}(6), 1205--1225. \url{https://doi.org/10.1007/s11116-014-9540-7}
+\item Hanley, J. A., \& McNeil, B. J. (1982). The meaning and use of the area under a receiver operating characteristic (ROC) curve. \textit{Radiology, 143}(1), 29--36. \url{https://doi.org/10.1148/radiology.143.1.7063747}
+\item Harrison, D., \& Rubinfeld, D. L. (1978). Hedonic housing prices and the demand for clean air. \textit{Journal of Environmental Economics and Management, 5}(1), 81--102. \url{https://doi.org/10.1016/0095-0696(78)90006-2}
+\item Hastie, T., Tibshirani, R., \& Friedman, J. (2009). \textit{The elements of statistical learning: Data mining, inference, and prediction} (2nd ed.). Springer. \url{https://doi.org/10.1007/978-0-387-84858-7}
+\item Hilbe, J. M. (2011). \textit{Negative binomial regression} (2nd ed.). Cambridge University Press. \url{https://doi.org/10.1017/CBO9780511973420}
+\item Hoerl, A. E., \& Kennard, R. W. (1970). Ridge regression: Biased estimation for nonorthogonal problems. \textit{Technometrics, 12}(1), 55--67. \url{https://doi.org/10.1080/00401706.1970.10488634}
+\item James, G., Witten, D., Hastie, T., \& Tibshirani, R. (2021). \textit{An introduction to statistical learning: With applications in R} (2nd ed.). Springer. \url{https://doi.org/10.1007/978-1-0716-1418-1}
+\item Johnson, R. A., \& Wichern, D. W. (2007). \textit{Applied multivariate statistical analysis} (6th ed.). Pearson Prentice Hall.
+\item Jolliffe, I. T., \& Cadima, J. (2016). Principal component analysis: A review and recent developments. \textit{Philosophical Transactions of the Royal Society A, 374}(2065), 20150202. \url{https://doi.org/10.1098/rsta.2015.0202}
+\item Koenker, R. (1981). A note on studentizing a test for heteroscedasticity. \textit{Journal of Econometrics, 17}(1), 107--112. \url{https://doi.org/10.1016/0304-4076(81)90062-2}
+\item Long, J. S., \& Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. \textit{The American Statistician, 54}(3), 217--224. \url{https://doi.org/10.1080/00031305.2000.10474549}
+\item McCullagh, P., \& Nelder, J. A. (1989). \textit{Generalized linear models} (2nd ed.). Chapman and Hall. \url{https://doi.org/10.1007/978-1-4899-3242-6}
+\item Montgomery, D. C., Peck, E. A., \& Vining, G. G. (2012). \textit{Introduction to linear regression analysis} (5th ed.). Wiley.
+\item Müller, K. (2020). \textit{here: A simpler way to find your files} (R package version 1.0.1) [Software]. \url{https://CRAN.R-project.org/package=here}
+\item Nelder, J. A., \& Wedderburn, R. W. M. (1972). Generalized linear models. \textit{Journal of the Royal Statistical Society: Series A (General), 135}(3), 370--384. \url{https://doi.org/10.2307/2344614}
+\item R Core Team. (`r R.version$year`). \textit{R: A language and environment for statistical computing} (Version `r paste(R.version$major, R.version$minor, sep = ".")`) [Software]. R Foundation for Statistical Computing. \url{https://www.R-project.org/}
+\item Sathishkumar, V. E., \& Cho, Y. (2020). \textit{Seoul Bike Sharing Demand} [Dataset]. UCI Machine Learning Repository. \url{https://doi.org/10.24432/C5F62R}
+\item Sathishkumar, V. E., Park, J., \& Cho, Y. (2020). Using data mining techniques for bike sharing demand prediction in metropolitan city. \textit{Computer Communications, 153}, 353--366. \url{https://doi.org/10.1016/j.comcom.2020.02.007}
+\item Tibshirani, R. (1996). Regression shrinkage and selection via the lasso. \textit{Journal of the Royal Statistical Society: Series B (Methodological), 58}(1), 267--288. \url{https://doi.org/10.1111/j.2517-6161.1996.tb02080.x}
+\item Venables, W. N., \& Ripley, B. D. (2002). \textit{Modern applied statistics with S} (4th ed.). Springer. \url{https://doi.org/10.1007/978-0-387-21706-2}
+\item White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. \textit{Econometrica, 48}(4), 817--838. \url{https://doi.org/10.2307/1912934}
+\item Wickham, H. (2016). \textit{ggplot2: Elegant graphics for data analysis} (2nd ed.). Springer. \url{https://doi.org/10.1007/978-3-319-24277-4}
+\item Wickham, H., Averick, M., Bryan, J., Chang, W., McGowan, L. D., François, R., Grolemund, G., Hayes, A., Henry, L., Hester, J., Kuhn, M., Pedersen, T. L., Miller, E., Bache, S. M., Müller, K., Ooms, J., Robinson, D., Seidel, D. P., Spinu, V., \ldots{} Yutani, H. (2019). Welcome to the tidyverse. \textit{Journal of Open Source Software, 4}(43), 1686. \url{https://doi.org/10.21105/joss.01686}
+\item Xie, Y. (2015). \textit{Dynamic documents with R and knitr} (2nd ed.). Chapman and Hall/CRC.
+\item Xie, Y., Allaire, J. J., \& Grolemund, G. (2018). \textit{R Markdown: The definitive guide}. Chapman and Hall/CRC. \url{https://doi.org/10.1201/9781138359444}
+\item Zeileis, A. (2004). Econometric computing with HC and HAC covariance matrix estimators. \textit{Journal of Statistical Software, 11}(10), 1--17. \url{https://doi.org/10.18637/jss.v011.i10}
+\item Zeileis, A., \& Hothorn, T. (2002). Diagnostic checking in regression relationships. \textit{R News, 2}(3), 7--10. \url{https://CRAN.R-project.org/doc/Rnews/}
+\item Zou, H. (2006). The adaptive lasso and its oracle properties. \textit{Journal of the American Statistical Association, 101}(476), 1418--1429. \url{https://doi.org/10.1198/016214506000000735}
+\end{list}
+
+\clearpage
+\appendix
+\section{Reproducibilidad del análisis}
+```
+
+El análisis completo se reproduce desde la raíz del repositorio con `Rscript ejecutar_todo.R` o con `rmarkdown::render("reports/reporte_final_escom.Rmd")`. La semilla `SEMILLA = `r SEMILLA`` controla la partición, los pliegues de validación cruzada y las muestras de los gráficos. La Tabla \ref{tab:entorno} documenta el entorno en que se generó este documento.
+
+```{r tabla-entorno, results='asis'}
+entorno <- data.frame(
+  elemento = c("Versión de R", "Plataforma", "Semilla", "Pliegues de CV", "Proporción de entrenamiento",
+               "Percentil de alerta", "Fecha de compilación"),
+  valor = c(R.version.string, R.version$platform, SEMILLA, K_FOLDS, PROP_ENTRENA,
+            PERCENTIL_ALERTA, format(Sys.time(), "%Y-%m-%d %H:%M")))
+entorno$valor <- as.character(entorno$valor)
+tabla_tex(entorno, "Entorno de ejecución del análisis", "entorno",
+          nombres = c("Elemento", "Valor"), nota = "Elaboración propia.")
+```

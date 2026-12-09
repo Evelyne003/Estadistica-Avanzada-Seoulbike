@@ -1,0 +1,3 @@
+criterio,componentes
+Kaiser (eigenvalor > 1),3
+Varianza acumulada >= 80%,5

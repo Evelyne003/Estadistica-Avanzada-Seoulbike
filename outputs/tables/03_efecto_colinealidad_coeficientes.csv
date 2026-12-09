@@ -1,0 +1,6 @@
+modelo,termino,estimacion,error_estandar,estadistico_t,p_valor
+Con punto de rocío,Temperature,19.802,3.71602,5.32881,1.0253e-7
+Con punto de rocío,Dew_point_temperature,3.68343,3.83848,0.959607,0.337293
+Con punto de rocío,Humidity,-6.52864,1.02904,-6.34438,2.39961e-10
+Sin punto de rocío,Temperature,23.2542,0.930885,24.9808,5.320109999999999e-131
+Sin punto de rocío,Humidity,-5.61644,0.394074,-14.2522,2.4460699999999998e-45

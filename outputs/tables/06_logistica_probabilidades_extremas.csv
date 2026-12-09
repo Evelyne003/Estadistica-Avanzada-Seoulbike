@@ -1,0 +1,2 @@
+advertencia_glm_capturada,n_prob_menor_1e8,n_prob_mayor_1_menos_1e8,prob_minima,prob_maxima,min_lluvia_mm_en_esas_horas,max_lluvia_mm_en_esas_horas,max_abs_coeficiente
+TRUE,41,0,2.22045e-16,0.989637,5,35,7.86284

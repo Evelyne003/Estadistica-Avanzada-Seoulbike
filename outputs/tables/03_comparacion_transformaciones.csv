@@ -1,0 +1,5 @@
+transformacion,BP_LM,BP_p_valor,R2_ajustado_escala_transformada,RMSE_prueba_escala_original,MAE_prueba_escala_original
+Sin transformar (lambda = 1),1597.26,1.33352e-313,0.67676,362.438,274.357
+Raíz cuadrada (lambda = 0.5),1001.85,1.2012999999999994e-187,0.756444,328.878,225.983
+Box-Cox óptima,859.649,7.299129999999999e-158,0.77681,330.374,219.609
+Logaritmo (lambda = 0),903.362,5.317639999999997e-167,0.763084,349.595,226.365

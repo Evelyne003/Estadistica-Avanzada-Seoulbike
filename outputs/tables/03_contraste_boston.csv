@@ -1,0 +1,4 @@
+caso,n,VIF_maximo,variable_VIF_maximo,n_VIF_mayor_10,R2_ajustado,cor_par_critico
+Boston (MASS),506,9.00855,tax,0,0.73379,0.910228
+Seúl con punto de rocío,5926,113.318,Dew_point_temperature,3,0.676756,0.914573
+Seúl sin punto de rocío,5926,5.59029,Temperature,0,0.67676,NA

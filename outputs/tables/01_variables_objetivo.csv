@@ -1,0 +1,4 @@
+objetivo,definicion,modelo_asociado,media,varianza,minimo,maximo
+y_cont,Rented_Bike_Count como variable continua,"MCO, WLS, polinomios, splines, Ridge/Lasso/Garrote",729.157,412615,2,3556
+y_bin (alerta_saturacion),1 si Rented_Bike_Count >= P80 = 1220,Regresión logística (Newton-Raphson y glm),0.200236,0.160161,0,1
+y_count,Rented_Bike_Count como entero no negativo,Regresión Poisson / quasi-Poisson / binomial negativa,729.157,412615,2,3556

@@ -1,0 +1,5 @@
+modelo,estadistico_LM,gl,p_valor
+MCO múltiple (y original) - lmtest::bptest,1597.26,35,1.33352e-313
+MCO múltiple (y original) - manual,1597.26,35,1.33352e-313
+MCO múltiple (sqrt(y)),1001.85,35,1.2012999999999994e-187
+WLS (residuos ponderados),465.883,35,9.849729999999999e-77

@@ -1,0 +1,4 @@
+modelo,variables_eliminadas_lambda_1se
+Garrote no negativo,Dew_point_temperature; Wind_speed; visibilidad_km; Solar_Radiation; log_nieve; hora_f12; hora_f15; hora_f16
+Lasso,Dew_point_temperature; Wind_speed; log_nieve; hora_f15
+Lasso adaptativo,Dew_point_temperature; Wind_speed; visibilidad_km; Solar_Radiation; log_nieve; hora_f15; hora_f16; hora_f23

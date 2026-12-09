@@ -1,0 +1,17 @@
+pca,componente,eigenvalor,prop_varianza,prop_acumulada
+PCA1 (covarianza),PC1,371076,0.998353,0.998353
+PCA1 (covarianza),PC2,420.537,0.00113142,0.999484
+PCA1 (covarianza),PC3,188.214,5.06377e-4,0.99999
+PCA1 (covarianza),PC4,1.27621,3.43356e-6,0.999994
+PCA1 (covarianza),PC5,1.00476,2.70324e-6,0.999996
+PCA1 (covarianza),PC6,0.785675,2.1138e-6,0.999999
+PCA1 (covarianza),PC7,0.356367,9.5878e-7,1
+PCA1 (covarianza),PC8,0.17915,4.81991e-7,1
+PCA2 (correlación),PC1,2.41966,0.302458,0.302458
+PCA2 (correlación),PC2,1.95645,0.244557,0.547015
+PCA2 (correlación),PC3,1.05676,0.132094,0.679109
+PCA2 (correlación),PC4,0.935983,0.116998,0.796107
+PCA2 (correlación),PC5,0.753282,0.0941603,0.890267
+PCA2 (correlación),PC6,0.647128,0.080891,0.971158
+PCA2 (correlación),PC7,0.226191,0.0282738,0.999432
+PCA2 (correlación),PC8,0.0045416,5.677e-4,1
